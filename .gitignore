@@ -1,0 +1,28 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# Backend / Java / Maven
+backend/target/
+*.jar
+*.war
+*.ear
+*.class
+hs_err_pid*
+
+# Frontend / Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+npm-debug.log*
+
+# IDEs & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
