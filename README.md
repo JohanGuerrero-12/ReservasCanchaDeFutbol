@@ -4,8 +4,8 @@ Aplicación web full-stack para la administración y reserva de una cancha sint�
 
 ## Stack Tecnológico
 
-- **Backend**: Java 21 (target), Spring Boot 3, Spring Security + JWT, Spring Data JPA, Hibernate, Bean Validation, Flyway, OpenAPI/Swagger, Maven.
-- **Frontend**: React, TypeScript, Vite, Tailwind CSS, React Router, Axios, Lucide Icons.
+- **Backend**: Java 21 (target), Spring Boot 3.4.5, Spring Security + JWT, Spring Data JPA, Hibernate, Bean Validation, Flyway, OpenAPI/Swagger, Maven.
+- **Frontend**: React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router 7, Axios, Lucide Icons.
 - **Base de datos**: MySQL 8.x.
 
 ## Estructura del Proyecto
@@ -14,22 +14,19 @@ Aplicación web full-stack para la administración y reserva de una cancha sint�
 SISTEMA RESERVA DE CANCHA/
 ├── backend/                  # API REST Spring Boot + Flyway
 ├── frontend/                 # SPA React + TypeScript + Vite
-├── database/documentation/   # Diagramas y documentación de BD
-└── docs/                     # Documentación técnica y despliegue
+├── database/documentation/   # Modelo de BD y guía de respaldos
+├── docs/                     # Instalación local y despliegue a producción
+└── start-local.ps1           # Script de inicio unificado en Windows
 ```
 
-## Configuración Local (Fase 2)
+## Documentación
 
-1. Copiar `backend/.env.example` a `backend/.env` y completar `DB_USERNAME` y `DB_PASSWORD`.
-2. Copiar `frontend/.env.example` a `frontend/.env`.
-3. Ejecutar el backend:
-   ```powershell
-   cd backend
-   mvn spring-boot:run
-   ```
-4. Ejecutar el frontend:
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
+- [Instalación y ejecución local](docs/INSTALACION_LOCAL.md)
+- [Despliegue a producción (Internet)](docs/DESPLIEGUE_PRODUCCION.md)
+- [Modelo de datos y respaldo MySQL](database/documentation/RESPALDO_Y_MODELO.md)
+
+## Inicio rápido local
+
+```powershell
+.\start-local.ps1
+```
