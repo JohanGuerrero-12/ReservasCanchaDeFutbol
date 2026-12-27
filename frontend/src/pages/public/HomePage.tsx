@@ -13,7 +13,7 @@ export function HomePage() {
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>(todayBogotaISO());
   const [availability, setAvailability] = useState<DayAvailabilityResponse | null>(null);
-  const [establishmentName, setEstablishmentName] = useState<string>('Arena Sintética Fútbol 5');
+  const [establishmentName, setEstablishmentName] = useState<string>('Arena Sintética Fútbol 5');   
 
   useEffect(() => {
     void Promise.all([
@@ -107,12 +107,12 @@ export function HomePage() {
                 to={reserveTarget}
                 className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shadow-lg transition"
               >
-                <span>Reservar ahora</span>
+                <span>Reserva ahora</span>
                 <ArrowRight className="w-5 h-5" />
               </Link>
               {court && (
                 <div className="px-4 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm">
-                  Desde <span className="font-bold text-emerald-300 text-base">{formatCOP(court.precioBaseHora)}</span> / hora
+                  Desde <span className="font-bold text-emerald-300 text-base">{formatCOP(court.precioBaseHora)}</span> en adelante / hora
                 </div>
               )}
             </div>
@@ -126,7 +126,7 @@ export function HomePage() {
                 <Shield className="w-16 h-16 text-emerald-400 mx-auto" />
                 <p className="text-xl font-bold">{court?.tipoSuperficie || 'Grama Sintética Profesional'}</p>
                 <p className="text-sm text-emerald-200">
-                  Capacidad recomendada: {court?.capacidadJugadores || 10} jugadores · Turnos de 60 min
+                  Capacidad recomendada: {court?.capacidadJugadores || 10} jugadores 5 vs 5
                 </p>
               </div>
             )}
