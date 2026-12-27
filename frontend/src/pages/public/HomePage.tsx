@@ -119,7 +119,7 @@ export function HomePage() {
               </Link>
               {activeCourt && (
                 <div className="px-4 py-3 rounded-xl bg-[#171717] border border-neutral-700 text-sm">
-                  {activeCourt.modalidad}: <span className="font-extrabold text-white">{formatCOP(activeCourt.precioBaseHora)}</span> / hora
+                  Desde: <span className="font-extrabold text-white">{formatCOP(activeCourt.precioBaseHora)}</span> por hora
                 </div>
               )}
             </div>
@@ -132,7 +132,7 @@ export function HomePage() {
                 {activeCourt?.nombre || BRAND_NAME}
               </p>
               <p className="text-sm text-neutral-400 mt-1">
-                {activeCourt?.tipoSuperficie || 'Grama Sintética FIFA Quality'} · {activeCourt?.capacidadJugadores || 10} jugadores
+                {activeCourt?.tipoSuperficie || 'Grama Sintética FIFA Quality'}:  5 vs 5 / 8 vs 8 / 11 vs 11
               </p>
             </div>
           </div>

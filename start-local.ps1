@@ -19,4 +19,4 @@ Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$PWD\frontend
 Write-Host "Sistema iniciándose:" -ForegroundColor Cyan
 Write-Host "  Frontend: http://localhost:5173"
 Write-Host "  Backend:  http://localhost:8080/api/health"
-Write-Host "  Swagger:  http://localhost:8080/swagger-ui.html"
+Write-Host "  Swagger:  http://localhost:8080/swagger-ui.html" 
