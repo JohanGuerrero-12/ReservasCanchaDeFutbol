@@ -1,11 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { PlusCircle } from 'lucide-react';
 import { api } from '../../services/api';
-import { Booking, DayAvailabilityResponse, UserProfile } from '../../types';
+import { Booking, Court, DayAvailabilityResponse, UserProfile } from '../../types';
 import { StatusBadge } from '../../components/StatusBadge';
 import { extractErrorMessage, formatCOP, formatTimeShort, todayBogotaISO } from '../../utils/format';
 
 export function AdminBookingsPage() {
+  const [courts, setCourts] = useState<Court[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [clients, setClients] = useState<UserProfile[]>([]);
   const [availability, setAvailability] = useState<DayAvailabilityResponse | null>(null);
@@ -14,6 +15,7 @@ export function AdminBookingsPage() {
   const [filterMetodo, setFilterMetodo] = useState('');
 
   // Formulario de reserva presencial
+  const [canchaId, setCanchaId] = useState<number>(1);
   const [clienteId, setClienteId] = useState('');
   const [fecha, setFecha] = useState(todayBogotaISO());
   const [horaInicio, setHoraInicio] = useState('');
@@ -29,6 +31,14 @@ export function AdminBookingsPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
+  useEffect(() => {
+    void api.get<Court[]>('/canchas').then((r) => {
+      setCourts(r.data);
+      const firstActive = r.data.find((c) => c.estado === 'ACTIVA') || r.data[0];
+      if (firstActive) setCanchaId(firstActive.id);
+    });
+  }, []);
+
   const loadBookings = async () => {
     const params = new URLSearchParams();
     if (filterEstado) params.append('estado', filterEstado);
@@ -42,8 +52,10 @@ export function AdminBookingsPage() {
     setClients(data);
   };
 
-  const loadSlots = async (targetDate: string) => {
-    const { data } = await api.get<DayAvailabilityResponse>(`/disponibilidad?fecha=${targetDate}&canchaId=1`);
+  const loadSlots = async (targetCourtId: number, targetDate: string) => {
+    const { data } = await api.get<DayAvailabilityResponse>(
+      `/disponibilidad?fecha=${targetDate}&canchaId=${targetCourtId}`
+    );
     setAvailability(data);
   };
 
@@ -53,8 +65,10 @@ export function AdminBookingsPage() {
   }, [filterEstado, filterMetodo]);
 
   useEffect(() => {
-    void loadSlots(fecha);
-  }, [fecha]);
+    if (canchaId) {
+      void loadSlots(canchaId, fecha);
+    }
+  }, [canchaId, fecha]);
 
   const handleCreateClient = async (e: FormEvent) => {
     e.preventDefault();
@@ -82,7 +96,7 @@ export function AdminBookingsPage() {
     setMessage('');
     try {
       const { data } = await api.post<Booking>('/admin/reservas', {
-        canchaId: 1,
+        canchaId,
         clienteId: Number(clienteId),
         fecha,
         horaInicio,
@@ -92,7 +106,7 @@ export function AdminBookingsPage() {
       setMessage(`Reserva presencial creada: ${data.codigoReserva}`);
       setHoraInicio('');
       setNotas('');
-      await Promise.all([loadBookings(), loadSlots(fecha)]);
+      await Promise.all([loadBookings(), loadSlots(canchaId, fecha)]);
     } catch (err) {
       setError(extractErrorMessage(err));
     }
@@ -104,7 +118,7 @@ export function AdminBookingsPage() {
     setError('');
     try {
       await api.patch(`/admin/reservas/${id}/cancelar`, { motivo });
-      await Promise.all([loadBookings(), loadSlots(fecha)]);
+      await Promise.all([loadBookings(), loadSlots(canchaId, fecha)]);
     } catch (err) {
       setError(extractErrorMessage(err));
     }
@@ -122,36 +136,36 @@ export function AdminBookingsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Gestión de reservas</h1>
+      <h1 className="text-2xl font-black text-black uppercase tracking-tight">Gestión de reservas</h1>
 
-      {message && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">{message}</div>}
+      {message && <div className="p-3 rounded-xl bg-[#F3F3F3] border border-black text-black text-sm font-semibold">{message}</div>}
       {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">{error}</div>}
 
       {/* Crear reserva presencial */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+      <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            <PlusCircle className="w-5 h-5 text-emerald-600" />
+          <h2 className="text-lg font-extrabold flex items-center gap-2 uppercase">
+            <PlusCircle className="w-5 h-5 text-black" />
             <span>Nueva reserva presencial</span>
           </h2>
           <button
             type="button"
             onClick={() => setShowNewClient(!showNewClient)}
-            className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
+            className="text-xs font-bold text-black hover:underline cursor-pointer"
           >
             {showNewClient ? 'Cerrar registro rápido' : '+ Registrar cliente nuevo'}
           </button>
         </div>
 
         {showNewClient && (
-          <form onSubmit={handleCreateClient} className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid sm:grid-cols-4 gap-3">
+          <form onSubmit={handleCreateClient} className="p-4 rounded-xl bg-[#F3F3F3] border border-neutral-200 grid sm:grid-cols-4 gap-3">
             <input
               type="text"
               required
               placeholder="Nombre completo"
               value={newClientName}
               onChange={(e) => setNewClientName(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="px-3 py-2 rounded-xl border border-neutral-300 bg-white text-sm"
             />
             <input
               type="email"
@@ -159,7 +173,7 @@ export function AdminBookingsPage() {
               placeholder="Correo electrónico"
               value={newClientEmail}
               onChange={(e) => setNewClientEmail(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="px-3 py-2 rounded-xl border border-neutral-300 bg-white text-sm"
             />
             <input
               type="tel"
@@ -167,20 +181,35 @@ export function AdminBookingsPage() {
               placeholder="Teléfono"
               value={newClientPhone}
               onChange={(e) => setNewClientPhone(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="px-3 py-2 rounded-xl border border-neutral-300 bg-white text-sm"
             />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold cursor-pointer">
+            <button type="submit" className="px-4 py-2 rounded-xl bg-black text-white text-sm font-bold cursor-pointer">
               Guardar cliente
             </button>
           </form>
         )}
 
-        <form onSubmit={handleCreateWalkIn} className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <form onSubmit={handleCreateWalkIn} className="grid sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <select
+            value={canchaId}
+            onChange={(e) => {
+              setCanchaId(Number(e.target.value));
+              setHoraInicio('');
+            }}
+            className="px-3 py-2.5 rounded-xl border border-neutral-300 text-sm font-semibold"
+          >
+            {courts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre} ({c.modalidad})
+              </option>
+            ))}
+          </select>
+
           <select
             required
             value={clienteId}
             onChange={(e) => setClienteId(e.target.value)}
-            className="px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+            className="px-3 py-2.5 rounded-xl border border-neutral-300 text-sm"
           >
             <option value="">Seleccionar cliente...</option>
             {clients.map((c) => (
@@ -193,14 +222,14 @@ export function AdminBookingsPage() {
             min={todayBogotaISO()}
             value={fecha}
             onChange={(e) => setFecha(e.target.value)}
-            className="px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+            className="px-3 py-2.5 rounded-xl border border-neutral-300 text-sm"
           />
 
           <select
             required
             value={horaInicio}
             onChange={(e) => setHoraInicio(e.target.value)}
-            className="px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+            className="px-3 py-2.5 rounded-xl border border-neutral-300 text-sm"
           >
             <option value="">Horario disponible...</option>
             {availability?.slots
@@ -215,26 +244,26 @@ export function AdminBookingsPage() {
           <select
             value={estadoPagoInicial}
             onChange={(e) => setEstadoPagoInicial(e.target.value as 'PENDIENTE' | 'PARCIAL' | 'PAGADO')}
-            className="px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+            className="px-3 py-2.5 rounded-xl border border-neutral-300 text-sm"
           >
             <option value="PENDIENTE">Pago pendiente</option>
             <option value="PARCIAL">Abono parcial</option>
             <option value="PAGADO">Pagado total</option>
           </select>
 
-          <button type="submit" className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm cursor-pointer">
+          <button type="submit" className="px-4 py-2.5 rounded-xl bg-black hover:bg-[#171717] text-white font-bold text-sm cursor-pointer">
             Crear reserva
           </button>
         </form>
       </div>
 
       {/* Filtros y listado */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div className="bg-white rounded-2xl border border-neutral-200 p-5 space-y-4">
         <div className="flex flex-wrap gap-3">
           <select
             value={filterEstado}
             onChange={(e) => setFilterEstado(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            className="px-3 py-2 rounded-xl border border-neutral-300 text-sm"
           >
             <option value="">Todos los estados</option>
             <option value="CONFIRMADA">Confirmada</option>
@@ -247,7 +276,7 @@ export function AdminBookingsPage() {
           <select
             value={filterMetodo}
             onChange={(e) => setFilterMetodo(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            className="px-3 py-2 rounded-xl border border-neutral-300 text-sm"
           >
             <option value="">Todos los canales</option>
             <option value="DIGITAL">Digital</option>
@@ -257,22 +286,24 @@ export function AdminBookingsPage() {
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+            <thead className="bg-[#F3F3F3] border-b border-neutral-200 text-[#171717]">
               <tr>
-                <th className="px-3 py-2.5 font-semibold">Código</th>
-                <th className="px-3 py-2.5 font-semibold">Cliente</th>
-                <th className="px-3 py-2.5 font-semibold">Fecha / Hora</th>
-                <th className="px-3 py-2.5 font-semibold">Valor</th>
-                <th className="px-3 py-2.5 font-semibold">Estado</th>
-                <th className="px-3 py-2.5 font-semibold">Acciones</th>
+                <th className="px-3 py-2.5 font-bold">Código</th>
+                <th className="px-3 py-2.5 font-bold">Cancha</th>
+                <th className="px-3 py-2.5 font-bold">Cliente</th>
+                <th className="px-3 py-2.5 font-bold">Fecha / Hora</th>
+                <th className="px-3 py-2.5 font-bold">Valor</th>
+                <th className="px-3 py-2.5 font-bold">Estado</th>
+                <th className="px-3 py-2.5 font-bold">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-neutral-100">
               {bookings.map((b) => (
                 <tr key={b.id}>
-                  <td className="px-3 py-3 font-semibold">{b.codigoReserva}<br /><span className="text-xs text-slate-400">{b.metodoReserva}</span></td>
-                  <td className="px-3 py-3">{b.clienteNombre}<br /><span className="text-xs text-slate-500">{b.clienteTelefono}</span></td>
-                  <td className="px-3 py-3">{b.fecha}<br /><span className="text-xs text-slate-500">{formatTimeShort(b.horaInicio)} - {formatTimeShort(b.horaFin)}</span></td>
+                  <td className="px-3 py-3 font-bold">{b.codigoReserva}<br /><span className="text-xs text-[#525252]">{b.metodoReserva}</span></td>
+                  <td className="px-3 py-3 font-semibold">{b.canchaModalidad}<br /><span className="text-xs text-[#525252]">{b.canchaNombre}</span></td>
+                  <td className="px-3 py-3">{b.clienteNombre}<br /><span className="text-xs text-[#525252]">{b.clienteTelefono}</span></td>
+                  <td className="px-3 py-3">{b.fecha}<br /><span className="text-xs text-[#525252]">{formatTimeShort(b.horaInicio)} - {formatTimeShort(b.horaFin)}</span></td>
                   <td className="px-3 py-3 font-bold">{formatCOP(b.precioAplicado)}<br /><StatusBadge status={b.estadoPago} /></td>
                   <td className="px-3 py-3"><StatusBadge status={b.estado} /></td>
                   <td className="px-3 py-3 space-x-1.5">
@@ -281,14 +312,14 @@ export function AdminBookingsPage() {
                         <button
                           type="button"
                           onClick={() => void handleStatusChange(b.id, 'COMPLETADA')}
-                          className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 text-xs font-semibold cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-black text-white text-xs font-bold cursor-pointer"
                         >
                           Completar
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleStatusChange(b.id, 'NO_ASISTIO')}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-[#F3F3F3] border border-neutral-300 text-[#171717] text-xs font-semibold cursor-pointer"
                         >
                           No asistió
                         </button>
@@ -298,7 +329,7 @@ export function AdminBookingsPage() {
                       <button
                         type="button"
                         onClick={() => void handleCancel(b.id)}
-                        className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 text-xs font-semibold cursor-pointer"
                       >
                         Cancelar
                       </button>

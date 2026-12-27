@@ -1,15 +1,25 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { PlusCircle } from 'lucide-react';
 import { api } from '../../services/api';
 import { Court, CourtBlock, OperatingSchedule, Tariff } from '../../types';
 import { DAY_NAMES, extractErrorMessage, formatCOP, formatTimeShort, todayBogotaISO } from '../../utils/format';
 
 export function AdminCourtPage() {
+  const [courts, setCourts] = useState<Court[]>([]);
+  const [selectedCourtId, setSelectedCourtId] = useState<number>(1);
   const [court, setCourt] = useState<Court | null>(null);
   const [schedules, setSchedules] = useState<OperatingSchedule[]>([]);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [blocks, setBlocks] = useState<CourtBlock[]>([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  // Crear nueva cancha
+  const [showNewCourt, setShowNewCourt] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newModalidad, setNewModalidad] = useState('5 vs 5');
+  const [newCapacity, setNewCapacity] = useState('10');
+  const [newPrice, setNewPrice] = useState('100000');
 
   // Nueva tarifa
   const [tName, setTName] = useState('');
@@ -25,12 +35,17 @@ export function AdminCourtPage() {
   const [bTipo, setBTipo] = useState<'MANTENIMIENTO' | 'REPARACION' | 'EVENTO' | 'CIERRE'>('MANTENIMIENTO');
   const [bMotivo, setBMotivo] = useState('');
 
-  const loadAll = async () => {
+  const loadCourts = async () => {
+    const { data } = await api.get<Court[]>('/canchas');
+    setCourts(data);
+  };
+
+  const loadCourtDetails = async (canchaId: number) => {
     const [cRes, sRes, tRes, bRes] = await Promise.all([
-      api.get<Court>('/canchas/1'),
-      api.get<OperatingSchedule[]>('/canchas/1/horarios'),
-      api.get<Tariff[]>('/canchas/1/tarifas'),
-      api.get<CourtBlock[]>('/admin/canchas/1/bloqueos'),
+      api.get<Court>(`/canchas/${canchaId}`),
+      api.get<OperatingSchedule[]>(`/canchas/${canchaId}/horarios`),
+      api.get<Tariff[]>(`/canchas/${canchaId}/tarifas`),
+      api.get<CourtBlock[]>(`/admin/canchas/${canchaId}/bloqueos`),
     ]);
     setCourt(cRes.data);
     setSchedules(sRes.data);
@@ -39,8 +54,43 @@ export function AdminCourtPage() {
   };
 
   useEffect(() => {
-    void loadAll();
+    void loadCourts();
   }, []);
+
+  useEffect(() => {
+    if (selectedCourtId) {
+      void loadCourtDetails(selectedCourtId);
+    }
+  }, [selectedCourtId]);
+
+  const handleCreateCourt = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      const { data } = await api.post<Court>('/admin/canchas', {
+        nombre: newName,
+        modalidad: newModalidad,
+        descripcion: `Cancha ${newModalidad}`,
+        tipoSuperficie: 'Grama Sintética FIFA Quality',
+        capacidadJugadores: Number(newCapacity),
+        precioBaseHora: Number(newPrice),
+        estado: 'ACTIVA',
+        direccion: court?.direccion || 'Calle 10 # 25-40',
+        telefonoContacto: court?.telefonoContacto || '3001234567',
+        emailContacto: court?.emailContacto || 'contacto@olenizafutbol.co',
+        imagenUrl: '',
+        caracteristicasJson: `["Modalidad ${newModalidad}","Iluminación LED"]`,
+      });
+      await loadCourts();
+      setSelectedCourtId(data.id);
+      setShowNewCourt(false);
+      setNewName('');
+      setMessage(`Cancha creada: ${data.nombre}`);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
+  };
 
   const handleSaveCourt = async (e: FormEvent) => {
     e.preventDefault();
@@ -48,9 +98,9 @@ export function AdminCourtPage() {
     setError('');
     setMessage('');
     try {
-      await api.put('/admin/canchas/1', court);
+      await api.put(`/admin/canchas/${selectedCourtId}`, court);
       setMessage('Información de cancha actualizada.');
-      await loadAll();
+      await Promise.all([loadCourts(), loadCourtDetails(selectedCourtId)]);
     } catch (err) {
       setError(extractErrorMessage(err));
     }
@@ -59,13 +109,13 @@ export function AdminCourtPage() {
   const handleSaveSchedule = async (s: OperatingSchedule) => {
     setError('');
     try {
-      await api.put(`/admin/canchas/1/horarios/${s.diaSemana}`, {
+      await api.put(`/admin/canchas/${selectedCourtId}/horarios/${s.diaSemana}`, {
         horaApertura: s.horaApertura,
         horaCierre: s.horaCierre,
         activo: s.activo,
       });
       setMessage(`Horario de ${DAY_NAMES[s.diaSemana]} actualizado.`);
-      await loadAll();
+      await loadCourtDetails(selectedCourtId);
     } catch (err) {
       setError(extractErrorMessage(err));
     }
@@ -75,7 +125,7 @@ export function AdminCourtPage() {
     e.preventDefault();
     setError('');
     try {
-      await api.post('/admin/canchas/1/tarifas', {
+      await api.post(`/admin/canchas/${selectedCourtId}/tarifas`, {
         nombre: tName,
         diaSemana: null,
         horaInicio: `${tStart}:00`,
@@ -86,7 +136,7 @@ export function AdminCourtPage() {
         activo: true,
       });
       setTName('');
-      await loadAll();
+      await loadCourtDetails(selectedCourtId);
     } catch (err) {
       setError(extractErrorMessage(err));
     }
@@ -94,7 +144,7 @@ export function AdminCourtPage() {
 
   const handleToggleTariff = async (id: number, activo: boolean) => {
     await api.patch(`/admin/tarifas/${id}/estado?activo=${!activo}`);
-    await loadAll();
+    await loadCourtDetails(selectedCourtId);
   };
 
   const handleCreateBlock = async (e: FormEvent) => {
@@ -102,7 +152,7 @@ export function AdminCourtPage() {
     setError('');
     try {
       await api.post('/admin/bloqueos', {
-        canchaId: 1,
+        canchaId: selectedCourtId,
         fecha: bDate,
         horaInicio: `${bStart}:00`,
         horaFin: `${bEnd}:00`,
@@ -110,7 +160,7 @@ export function AdminCourtPage() {
         motivo: bMotivo,
       });
       setBMotivo('');
-      await loadAll();
+      await loadCourtDetails(selectedCourtId);
     } catch (err) {
       setError(extractErrorMessage(err));
     }
@@ -118,35 +168,115 @@ export function AdminCourtPage() {
 
   const handleDeactivateBlock = async (id: number) => {
     await api.patch(`/admin/bloqueos/${id}/desactivar`);
-    await loadAll();
+    await loadCourtDetails(selectedCourtId);
   };
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-bold text-slate-900">Cancha, horarios, tarifas y mantenimiento</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <h1 className="text-2xl font-black text-black uppercase tracking-tight">Canchas, horarios, tarifas y mantenimiento</h1>
+        <button
+          type="button"
+          onClick={() => setShowNewCourt(!showNewCourt)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-black text-white text-sm font-bold cursor-pointer"
+        >
+          <PlusCircle className="w-4 h-4" />
+          <span>{showNewCourt ? 'Cerrar' : 'Nueva cancha'}</span>
+        </button>
+      </div>
 
-      {message && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">{message}</div>}
+      {/* Selector de cancha */}
+      <div className="flex flex-wrap gap-2">
+        {courts.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => setSelectedCourtId(c.id)}
+            className={`px-4 py-2 rounded-xl text-sm font-bold border transition cursor-pointer ${
+              c.id === selectedCourtId
+                ? 'bg-black text-white border-black'
+                : 'bg-white text-[#171717] border-neutral-300 hover:border-black'
+            }`}
+          >
+            {c.nombre} ({c.modalidad})
+          </button>
+        ))}
+      </div>
+
+      {message && <div className="p-3 rounded-xl bg-[#F3F3F3] border border-black text-black text-sm font-semibold">{message}</div>}
       {error && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">{error}</div>}
 
+      {showNewCourt && (
+        <form onSubmit={handleCreateCourt} className="bg-white rounded-2xl border border-black p-6 grid sm:grid-cols-5 gap-3">
+          <input
+            type="text"
+            required
+            placeholder="Nombre de la cancha"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            className="sm:col-span-2 px-3 py-2 rounded-xl border border-neutral-300 text-sm"
+          />
+          <input
+            type="text"
+            required
+            placeholder="Modalidad (ej. 8 vs 8)"
+            value={newModalidad}
+            onChange={(e) => setNewModalidad(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-neutral-300 text-sm"
+          />
+          <input
+            type="number"
+            min={2}
+            required
+            placeholder="Jugadores"
+            value={newCapacity}
+            onChange={(e) => setNewCapacity(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-neutral-300 text-sm"
+          />
+          <input
+            type="number"
+            min={0}
+            required
+            placeholder="Precio hora COP"
+            value={newPrice}
+            onChange={(e) => setNewPrice(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-neutral-300 text-sm"
+          />
+          <button type="submit" className="sm:col-span-5 sm:w-fit px-5 py-2.5 rounded-xl bg-black text-white text-sm font-bold cursor-pointer">
+            Crear cancha
+          </button>
+        </form>
+      )}
+
       {court && (
-        <form onSubmit={handleSaveCourt} className="bg-white rounded-2xl border border-slate-200 p-6 grid sm:grid-cols-2 gap-4">
-          <h2 className="sm:col-span-2 text-lg font-bold">Datos de la cancha</h2>
+        <form onSubmit={handleSaveCourt} className="bg-white rounded-2xl border border-neutral-200 p-6 grid sm:grid-cols-2 gap-4">
+          <h2 className="sm:col-span-2 text-lg font-extrabold uppercase">Datos de la cancha seleccionada</h2>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Nombre</label>
+            <label className="block text-xs font-bold text-[#525252] mb-1">Nombre</label>
             <input
               type="text"
               required
               value={court.nombre}
               onChange={(e) => setCourt({ ...court, nombre: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Estado operativo</label>
+            <label className="block text-xs font-bold text-[#525252] mb-1">Modalidad</label>
+            <input
+              type="text"
+              required
+              value={court.modalidad}
+              onChange={(e) => setCourt({ ...court, modalidad: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#525252] mb-1">Estado operativo</label>
             <select
               value={court.estado}
               onChange={(e) => setCourt({ ...court, estado: e.target.value as Court['estado'] })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-sm"
             >
               <option value="ACTIVA">ACTIVA</option>
               <option value="INACTIVA">INACTIVA</option>
@@ -154,38 +284,38 @@ export function AdminCourtPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Precio base por hora (COP)</label>
+            <label className="block text-xs font-bold text-[#525252] mb-1">Precio base por hora (COP)</label>
             <input
               type="number"
               min={0}
               required
               value={court.precioBaseHora}
               onChange={(e) => setCourt({ ...court, precioBaseHora: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Teléfono de contacto</label>
+            <label className="block text-xs font-bold text-[#525252] mb-1">Teléfono de contacto</label>
             <input
               type="text"
               required
               value={court.telefonoContacto}
               onChange={(e) => setCourt({ ...court, telefonoContacto: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-sm"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Dirección</label>
+          <div>
+            <label className="block text-xs font-bold text-[#525252] mb-1">Dirección</label>
             <input
               type="text"
               required
               value={court.direccion}
               onChange={(e) => setCourt({ ...court, direccion: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-sm"
             />
           </div>
           <div className="sm:col-span-2">
-            <button type="submit" className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer">
+            <button type="submit" className="px-5 py-2.5 rounded-xl bg-black hover:bg-[#171717] text-white text-sm font-bold cursor-pointer">
               Guardar información de cancha
             </button>
           </div>
@@ -193,11 +323,11 @@ export function AdminCourtPage() {
       )}
 
       {/* Horarios de operación */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
-        <h2 className="text-lg font-bold">Horarios de operación</h2>
+      <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">
+        <h2 className="text-lg font-extrabold uppercase">Horarios de operación ({court?.modalidad})</h2>
         {schedules.map((s) => (
-          <div key={s.id} className="grid sm:grid-cols-5 gap-2 items-center py-2 border-b border-slate-100 text-sm">
-            <span className="font-semibold">{DAY_NAMES[s.diaSemana]}</span>
+          <div key={s.id} className="grid sm:grid-cols-5 gap-2 items-center py-2 border-b border-neutral-100 text-sm">
+            <span className="font-bold">{DAY_NAMES[s.diaSemana]}</span>
             <input
               type="time"
               value={formatTimeShort(s.horaApertura)}
@@ -206,7 +336,7 @@ export function AdminCourtPage() {
                   prev.map((item) => (item.id === s.id ? { ...item, horaApertura: `${e.target.value}:00` } : item))
                 )
               }
-              className="px-2.5 py-1.5 rounded-lg border border-slate-300"
+              className="px-2.5 py-1.5 rounded-lg border border-neutral-300"
             />
             <input
               type="time"
@@ -216,7 +346,7 @@ export function AdminCourtPage() {
                   prev.map((item) => (item.id === s.id ? { ...item, horaCierre: `${e.target.value}:00` } : item))
                 )
               }
-              className="px-2.5 py-1.5 rounded-lg border border-slate-300"
+              className="px-2.5 py-1.5 rounded-lg border border-neutral-300"
             />
             <label className="flex items-center gap-2">
               <input
@@ -233,7 +363,7 @@ export function AdminCourtPage() {
             <button
               type="button"
               onClick={() => void handleSaveSchedule(s)}
-              className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 font-semibold text-xs cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[#F3F3F3] border border-neutral-300 hover:border-black text-black font-bold text-xs cursor-pointer"
             >
               Guardar día
             </button>
@@ -242,8 +372,8 @@ export function AdminCourtPage() {
       </div>
 
       {/* Tarifas */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <h2 className="text-lg font-bold">Tarifas especiales</h2>
+      <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-4">
+        <h2 className="text-lg font-extrabold uppercase">Tarifas especiales ({court?.modalidad})</h2>
         <form onSubmit={handleCreateTariff} className="grid sm:grid-cols-6 gap-2 items-center">
           <input
             type="text"
@@ -251,34 +381,34 @@ export function AdminCourtPage() {
             placeholder="Nombre tarifa"
             value={tName}
             onChange={(e) => setTName(e.target.value)}
-            className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            className="sm:col-span-2 px-3 py-2 rounded-xl border border-neutral-300 text-sm"
           />
-          <input type="time" value={tStart} onChange={(e) => setTStart(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <input type="time" value={tEnd} onChange={(e) => setTEnd(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <input type="number" min={0} value={tPrice} onChange={(e) => setTPrice(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold cursor-pointer">
+          <input type="time" value={tStart} onChange={(e) => setTStart(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm" />
+          <input type="time" value={tEnd} onChange={(e) => setTEnd(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm" />
+          <input type="number" min={0} value={tPrice} onChange={(e) => setTPrice(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm" />
+          <button type="submit" className="px-4 py-2 rounded-xl bg-black text-white text-sm font-bold cursor-pointer">
             Agregar
           </button>
-          <label className="sm:col-span-6 flex items-center gap-2 text-xs text-slate-600">
+          <label className="sm:col-span-6 flex items-center gap-2 text-xs text-[#525252]">
             <input type="checkbox" checked={tWeekend} onChange={(e) => setTWeekend(e.target.checked)} />
             <span>Aplica solo a fines de semana</span>
           </label>
         </form>
 
-        <div className="divide-y divide-slate-100 text-sm">
+        <div className="divide-y divide-neutral-100 text-sm">
           {tariffs.map((t) => (
             <div key={t.id} className="py-2.5 flex items-center justify-between">
               <div>
-                <p className="font-semibold">{t.nombre} — {formatCOP(t.precio)}</p>
-                <p className="text-xs text-slate-500">
+                <p className="font-bold">{t.nombre} — {formatCOP(t.precio)}</p>
+                <p className="text-xs text-[#525252]">
                   {formatTimeShort(t.horaInicio)} - {formatTimeShort(t.horaFin)} · {t.esFinDeSemana ? 'Fin de semana' : 'Entre semana'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void handleToggleTariff(t.id, t.activo)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-                  t.activo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                  t.activo ? 'bg-black text-white' : 'bg-[#F3F3F3] text-[#525252] border border-neutral-300'
                 }`}
               >
                 {t.activo ? 'Activa' : 'Inactiva'}
@@ -289,41 +419,41 @@ export function AdminCourtPage() {
       </div>
 
       {/* Bloqueos de mantenimiento */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <h2 className="text-lg font-bold">Bloqueos y mantenimiento</h2>
+      <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-4">
+        <h2 className="text-lg font-extrabold uppercase">Bloqueos y mantenimiento ({court?.modalidad})</h2>
         <form onSubmit={handleCreateBlock} className="grid sm:grid-cols-6 gap-2">
-          <input type="date" value={bDate} onChange={(e) => setBDate(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <input type="time" value={bStart} onChange={(e) => setBStart(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <input type="time" value={bEnd} onChange={(e) => setBEnd(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <select value={bTipo} onChange={(e) => setBTipo(e.target.value as typeof bTipo)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          <input type="date" value={bDate} onChange={(e) => setBDate(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm" />
+          <input type="time" value={bStart} onChange={(e) => setBStart(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm" />
+          <input type="time" value={bEnd} onChange={(e) => setBEnd(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm" />
+          <select value={bTipo} onChange={(e) => setBTipo(e.target.value as typeof bTipo)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm">
             <option value="MANTENIMIENTO">Mantenimiento</option>
             <option value="REPARACION">Reparación</option>
             <option value="EVENTO">Evento</option>
             <option value="CIERRE">Cierre</option>
           </select>
-          <input type="text" required placeholder="Motivo" value={bMotivo} onChange={(e) => setBMotivo(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <button type="submit" className="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold cursor-pointer">
+          <input type="text" required placeholder="Motivo" value={bMotivo} onChange={(e) => setBMotivo(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 text-sm" />
+          <button type="submit" className="px-4 py-2 rounded-xl bg-black text-white text-sm font-bold cursor-pointer">
             Bloquear
           </button>
         </form>
 
-        <div className="divide-y divide-slate-100 text-sm">
+        <div className="divide-y divide-neutral-100 text-sm">
           {blocks.map((b) => (
             <div key={b.id} className="py-2.5 flex items-center justify-between">
               <div>
-                <p className="font-semibold">{b.fecha} ({formatTimeShort(b.horaInicio)} - {formatTimeShort(b.horaFin)}) · {b.tipo}</p>
-                <p className="text-xs text-slate-500">{b.motivo}</p>
+                <p className="font-bold">{b.fecha} ({formatTimeShort(b.horaInicio)} - {formatTimeShort(b.horaFin)}) · {b.tipo}</p>
+                <p className="text-xs text-[#525252]">{b.motivo}</p>
               </div>
               {b.activo ? (
                 <button
                   type="button"
                   onClick={() => void handleDeactivateBlock(b.id)}
-                  className="px-3 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer"
+                  className="px-3 py-1 rounded-lg border border-rose-300 text-rose-700 text-xs font-bold cursor-pointer"
                 >
                   Desactivar
                 </button>
               ) : (
-                <span className="text-xs text-slate-400">Inactivo</span>
+                <span className="text-xs text-[#525252]">Inactivo</span>
               )}
             </div>
           ))}

@@ -1,41 +1,47 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, CheckCircle2, Clock, MapPin, Phone, Shield, Mail, ArrowRight } from 'lucide-react';
+import { ArrowRight, Calendar, CheckCircle2, Clock, Mail, MapPin, Phone, Trophy } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { Court, DayAvailabilityResponse, OperatingSchedule, Tariff } from '../../types';
 import { DAY_NAMES, formatCOP, formatTimeShort, todayBogotaISO } from '../../utils/format';
+import { BRAND_NAME } from '../../utils/brand';
+import { JuventusLogo } from '../../components/JuventusLogo';
 
 export function HomePage() {
   const { user } = useAuth();
-  const [court, setCourt] = useState<Court | null>(null);
+  const [courts, setCourts] = useState<Court[]>([]);
+  const [selectedCourtId, setSelectedCourtId] = useState<number>(1);
   const [schedules, setSchedules] = useState<OperatingSchedule[]>([]);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>(todayBogotaISO());
   const [availability, setAvailability] = useState<DayAvailabilityResponse | null>(null);
-  const [establishmentName, setEstablishmentName] = useState<string>('Arena Sintética Fútbol 5');   
 
   useEffect(() => {
-    void Promise.all([
-      api.get<Court>('/canchas/1').then((r) => setCourt(r.data)),
-      api.get<OperatingSchedule[]>('/canchas/1/horarios').then((r) => setSchedules(r.data)),
-      api.get<Tariff[]>('/canchas/1/tarifas').then((r) => setTariffs(r.data.filter((t) => t.activo))),
-      api.get<{ nombreEstablecimiento: string }>('/configuracion/publica').then((r) =>
-        setEstablishmentName(r.data.nombreEstablecimiento)
-      ),
-    ]);
+    void api.get<Court[]>('/canchas').then((r) => {
+      setCourts(r.data);
+      const firstActive = r.data.find((c) => c.estado === 'ACTIVA') || r.data[0];
+      if (firstActive) setSelectedCourtId(firstActive.id);
+    });
   }, []);
 
   useEffect(() => {
-    void api
-      .get<DayAvailabilityResponse>(`/disponibilidad?fecha=${selectedDate}&canchaId=1`)
-      .then((r) => setAvailability(r.data));
-  }, [selectedDate]);
+    if (!selectedCourtId) return;
+    void Promise.all([
+      api.get<OperatingSchedule[]>(`/canchas/${selectedCourtId}/horarios`).then((r) => setSchedules(r.data)),
+      api.get<Tariff[]>(`/canchas/${selectedCourtId}/tarifas`).then((r) => setTariffs(r.data.filter((t) => t.activo))),
+      api
+        .get<DayAvailabilityResponse>(`/disponibilidad?fecha=${selectedDate}&canchaId=${selectedCourtId}`)
+        .then((r) => setAvailability(r.data)),
+    ]);
+  }, [selectedCourtId, selectedDate]);
+
+  const activeCourt = courts.find((c) => c.id === selectedCourtId) || courts[0] || null;
 
   const features: string[] = (() => {
-    if (!court?.caracteristicasJson) return [];
+    if (!activeCourt?.caracteristicasJson) return [];
     try {
-      const parsed = JSON.parse(court.caracteristicasJson);
+      const parsed = JSON.parse(activeCourt.caracteristicasJson);
       return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
@@ -45,41 +51,41 @@ export function HomePage() {
   const reserveTarget = user ? (user.rol === 'ADMIN' ? '/admin/reservas' : '/cliente/reservar') : '/login';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Encabezado */}
-      <header className="bg-emerald-950 text-white sticky top-0 z-30 border-b border-emerald-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5 font-bold text-lg">
-            <Shield className="w-7 h-7 text-emerald-400" />
-            <span>{establishmentName}</span>
+    <div className="min-h-screen bg-[#F3F3F3] text-[#171717]">
+      {/* Barra de navegación */}
+      <header className="bg-black text-white sticky top-0 z-30 border-b border-neutral-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-3 font-extrabold text-sm sm:text-base tracking-tight">
+            <JuventusLogo variant="light" className="w-9 h-9 shrink-0" />
+            <span className="truncate">{BRAND_NAME}</span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-emerald-100">
-            <a href="#cancha" className="hover:text-white">La Cancha</a>
-            <a href="#horarios" className="hover:text-white">Horarios y Tarifas</a>
-            <a href="#disponibilidad" className="hover:text-white">Disponibilidad</a>
-            <a href="#contacto" className="hover:text-white">Ubicación</a>
+          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-neutral-300">
+            <a href="#canchas" className="hover:text-white transition">Canchas</a>
+            <a href="#horarios" className="hover:text-white transition">Horarios y Tarifas</a>
+            <a href="#disponibilidad" className="hover:text-white transition">Disponibilidad</a>
+            <a href="#contacto" className="hover:text-white transition">Ubicación</a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {user ? (
               <Link
                 to={user.rol === 'ADMIN' ? '/admin' : '/cliente'}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold transition"
+                className="px-4 py-2 rounded-xl bg-white text-black hover:bg-neutral-200 text-sm font-bold transition"
               >
-                Ir a mi panel
+                Mi Panel
               </Link>
             ) : (
               <>
                 <Link
                   to="/login"
-                  className="px-3.5 py-2 rounded-xl border border-emerald-700 hover:bg-emerald-900 text-sm font-semibold transition"
+                  className="px-3.5 py-2 rounded-xl border border-white text-white hover:bg-white hover:text-black text-xs sm:text-sm font-semibold transition"
                 >
                   Iniciar sesión
                 </Link>
                 <Link
                   to="/register"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold transition"
+                  className="px-4 py-2 rounded-xl bg-white text-black hover:bg-neutral-200 text-xs sm:text-sm font-bold transition"
                 >
                   Registrarse
                 </Link>
@@ -89,125 +95,176 @@ export function HomePage() {
         </div>
       </header>
 
-      {/* Hero principal */}
-      <section className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-900 text-white py-16 lg:py-24">
+      {/* Hero estilo Juventus */}
+      <section className="bg-black text-white py-14 lg:py-20 border-b border-neutral-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-2 gap-10 items-center">
           <div className="space-y-6">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800/70 text-emerald-200 text-xs font-semibold uppercase tracking-wider">
-              Reserva en línea · Confirmación inmediata
-            </span>
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              {court?.nombre || 'Cancha Sintética Fútbol 5'}
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#171717] border border-neutral-700 text-neutral-200 text-xs font-bold uppercase tracking-widest">
+              <Trophy className="w-3.5 h-3.5" />
+              <span>Fútbol 5 vs 5 · 8 vs 8 · 11 vs 11</span>
+            </div>
+            <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight uppercase">
+              {BRAND_NAME}
             </h1>
-            <p className="text-emerald-100 text-lg leading-relaxed">
-              {court?.descripcion || 'Reserva tu partido de 60 minutos en segundos, consulta horarios reales y paga en línea o en sede.'}
+            <p className="text-neutral-300 text-base sm:text-lg leading-relaxed">
+              Reserva tu cancha sintética por 60 minutos con disponibilidad independiente por modalidad, confirmación inmediata y control total desde tu panel.
             </p>
             <div className="flex flex-wrap items-center gap-4">
               <Link
                 to={reserveTarget}
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shadow-lg transition"
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white text-black hover:bg-neutral-200 font-extrabold text-sm uppercase tracking-wide transition"
               >
-                <span>Reserva ahora</span>
-                <ArrowRight className="w-5 h-5" />
+                <span>Reservar ahora</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
-              {court && (
-                <div className="px-4 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm">
-                  Desde <span className="font-bold text-emerald-300 text-base">{formatCOP(court.precioBaseHora)}</span> en adelante / hora
+              {activeCourt && (
+                <div className="px-4 py-3 rounded-xl bg-[#171717] border border-neutral-700 text-sm">
+                  {activeCourt.modalidad}: <span className="font-extrabold text-white">{formatCOP(activeCourt.precioBaseHora)}</span> / hora
                 </div>
               )}
             </div>
           </div>
 
-          <div className="rounded-2xl overflow-hidden shadow-2xl border border-emerald-800 bg-emerald-900/40 aspect-video flex items-center justify-center">
-            {court?.imagenUrl && court.imagenUrl.startsWith('http') ? (
-              <img src={court.imagenUrl} alt={court.nombre} className="w-full h-full object-cover" />
-            ) : (
-              <div className="p-8 text-center space-y-3">
-                <Shield className="w-16 h-16 text-emerald-400 mx-auto" />
-                <p className="text-xl font-bold">{court?.tipoSuperficie || 'Grama Sintética Profesional'}</p>
-                <p className="text-sm text-emerald-200">
-                  Capacidad recomendada: {court?.capacidadJugadores || 10} jugadores 5 vs 5
+          <div className="rounded-2xl border border-neutral-800 bg-[#171717] p-8 flex flex-col items-center justify-center text-center space-y-4 aspect-video">
+            <JuventusLogo variant="light" className="w-20 h-20" />
+            <div>
+              <p className="text-xl font-extrabold uppercase tracking-wide">
+                {activeCourt?.nombre || BRAND_NAME}
+              </p>
+              <p className="text-sm text-neutral-400 mt-1">
+                {activeCourt?.tipoSuperficie || 'Grama Sintética FIFA Quality'} · {activeCourt?.capacidadJugadores || 10} jugadores
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Selector de las 3 canchas */}
+      <section id="canchas" className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 className="text-2xl font-black uppercase tracking-tight text-black">Nuestras Canchas</h2>
+            <p className="text-sm text-[#525252]">Elige una modalidad para consultar sus tarifas, características y horarios disponibles.</p>
+          </div>
+        </div>
+
+        <div className="grid md:grid-cols-3 gap-5">
+          {courts.map((court) => {
+            const selected = court.id === selectedCourtId;
+            return (
+              <button
+                key={court.id}
+                type="button"
+                onClick={() => setSelectedCourtId(court.id)}
+                className={`text-left rounded-2xl p-6 border transition cursor-pointer ${
+                  selected
+                    ? 'bg-black text-white border-black shadow-lg'
+                    : 'bg-white text-[#171717] border-neutral-200 hover:border-black'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
+                      selected ? 'bg-white text-black' : 'bg-[#F3F3F3] text-black'
+                    }`}
+                  >
+                    {court.modalidad}
+                  </span>
+                  <span className={`text-xs font-semibold ${selected ? 'text-neutral-300' : 'text-[#525252]'}`}>
+                    {court.estado}
+                  </span>
+                </div>
+                <h3 className="font-extrabold text-lg">{court.nombre}</h3>
+                <p className={`text-xs mt-1.5 line-clamp-2 ${selected ? 'text-neutral-300' : 'text-[#525252]'}`}>
+                  {court.descripcion}
                 </p>
-              </div>
-            )}
-          </div>
+                <div className="mt-4 pt-4 border-t border-current/15 flex items-center justify-between">
+                  <span className="text-xs opacity-75">Capacidad: {court.capacidadJugadores} jug.</span>
+                  <span className="font-black text-base">{formatCOP(court.precioBaseHora)}/h</span>
+                </div>
+              </button>
+            );
+          })}
         </div>
+
+        {features.length > 0 && (
+          <div className="bg-white rounded-2xl border border-neutral-200 p-6">
+            <h3 className="text-base font-extrabold uppercase tracking-wide mb-4">
+              Especificaciones · {activeCourt?.nombre}
+            </h3>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {features.map((feat) => (
+                <div key={feat} className="flex items-center gap-2.5 p-3 rounded-xl bg-[#F3F3F3] border border-neutral-200 text-sm font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-black shrink-0" />
+                  <span>{feat}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* Características */}
-      <section id="cancha" className="py-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
-          <h2 className="text-2xl font-bold mb-4">Características de la cancha</h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {features.map((feat) => (
-              <div key={feat} className="flex items-center gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                <span className="font-medium text-slate-700">{feat}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Horarios y tarifas */}
-      <section id="horarios" className="pb-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      {/* Horarios y tarifas de la cancha seleccionada */}
+      <section id="horarios" className="pb-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-2xl border border-neutral-200 p-6">
           <div className="flex items-center gap-2 mb-4">
-            <Clock className="w-5 h-5 text-emerald-600" />
-            <h2 className="text-xl font-bold">Horarios de atención</h2>
+            <Clock className="w-5 h-5 text-black" />
+            <h2 className="text-lg font-extrabold uppercase">Horarios · {activeCourt?.modalidad}</h2>
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-neutral-100">
             {schedules.map((s) => (
               <div key={s.id} className="py-2.5 flex items-center justify-between text-sm">
-                <span className="font-medium text-slate-700">{DAY_NAMES[s.diaSemana]}</span>
+                <span className="font-semibold text-[#171717]">{DAY_NAMES[s.diaSemana]}</span>
                 {s.activo ? (
-                  <span className="font-semibold text-emerald-700">
+                  <span className="font-bold text-black">
                     {formatTimeShort(s.horaApertura)} - {formatTimeShort(s.horaCierre)}
                   </span>
                 ) : (
-                  <span className="text-slate-400">Cerrado</span>
+                  <span className="text-[#525252]">Cerrado</span>
                 )}
               </div>
             ))}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-          <h2 className="text-xl font-bold mb-4">Tarifas vigentes (COP / hora)</h2>
+        <div className="bg-white rounded-2xl border border-neutral-200 p-6">
+          <h2 className="text-lg font-extrabold uppercase mb-4">Tarifas (COP / hora) · {activeCourt?.modalidad}</h2>
           <div className="space-y-3">
-            {court && (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+            {activeCourt && (
+              <div className="p-4 rounded-xl bg-black text-white flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-emerald-950">Tarifa Base Estándar</p>
-                  <p className="text-xs text-emerald-700">Franja diurna entre semana</p>
+                  <p className="font-bold">Tarifa Base Estándar</p>
+                  <p className="text-xs text-neutral-300">Modalidad {activeCourt.modalidad}</p>
                 </div>
-                <span className="font-bold text-lg text-emerald-800">{formatCOP(court.precioBaseHora)}</span>
+                <span className="font-black text-lg">{formatCOP(activeCourt.precioBaseHora)}</span>
               </div>
             )}
             {tariffs.map((t) => (
-              <div key={t.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <div key={t.id} className="p-4 rounded-xl bg-[#F3F3F3] border border-neutral-200 flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-slate-800">{t.nombre}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="font-bold text-[#171717]">{t.nombre}</p>
+                  <p className="text-xs text-[#525252]">
                     {formatTimeShort(t.horaInicio)} - {formatTimeShort(t.horaFin)} · {t.esFinDeSemana ? 'Fin de semana' : 'Entre semana'}
                   </p>
                 </div>
-                <span className="font-bold text-lg text-slate-900">{formatCOP(t.precio)}</span>
+                <span className="font-black text-base text-black">{formatCOP(t.precio)}</span>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Consulta rápida de disponibilidad */}
+      {/* Disponibilidad independiente */}
       <section id="disponibilidad" className="pb-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
+        <div className="bg-white rounded-2xl border border-neutral-200 p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <Calendar className="w-6 h-6 text-emerald-600" />
+              <Calendar className="w-6 h-6 text-black" />
               <div>
-                <h2 className="text-xl font-bold">Disponibilidad en tiempo real</h2>
-                <p className="text-sm text-slate-500">Turnos de 60 minutos consultados directamente desde la base de datos</p>
+                <h2 className="text-lg font-extrabold uppercase">
+                  Disponibilidad en tiempo real · {activeCourt?.modalidad}
+                </h2>
+                <p className="text-xs text-[#525252]">Turnos de 60 minutos independientes por cancha</p>
               </div>
             </div>
             <input
@@ -215,7 +272,7 @@ export function HomePage() {
               min={todayBogotaISO()}
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-medium"
+              className="px-3.5 py-2 rounded-xl border border-neutral-300 text-sm font-semibold"
             />
           </div>
 
@@ -224,17 +281,17 @@ export function HomePage() {
               <Link
                 key={slot.horaInicio}
                 to={slot.disponible ? reserveTarget : '#disponibilidad'}
-                className={`p-3 rounded-xl border text-left transition ${
+                className={`p-3.5 rounded-xl border text-left transition ${
                   slot.disponible
-                    ? 'bg-emerald-50 border-emerald-200 hover:border-emerald-500 hover:shadow-sm'
-                    : 'bg-slate-100 border-slate-200 opacity-65 cursor-not-allowed'
+                    ? 'bg-white border-black hover:bg-black hover:text-white group'
+                    : 'bg-[#F3F3F3] border-neutral-200 opacity-60 cursor-not-allowed'
                 }`}
               >
-                <p className="font-bold text-sm text-slate-900">
+                <p className="font-extrabold text-sm">
                   {formatTimeShort(slot.horaInicio)} - {formatTimeShort(slot.horaFin)}
                 </p>
-                <p className="text-xs font-semibold text-emerald-700 mt-1">{formatCOP(slot.precio)}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-xs font-bold mt-1">{formatCOP(slot.precio)}</p>
+                <p className={`text-[11px] mt-0.5 ${slot.disponible ? 'text-[#525252] group-hover:text-neutral-300' : 'text-[#525252]'}`}>
                   {slot.disponible ? 'Disponible' : slot.estadoSlot}
                 </p>
               </Link>
@@ -243,24 +300,27 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Ubicación y contacto */}
-      <footer id="contacto" className="bg-emerald-950 text-emerald-100 py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid sm:grid-cols-3 gap-8 text-sm">
-          <div>
-            <h3 className="font-bold text-white text-base mb-2">{establishmentName}</h3>
-            <p className="text-emerald-300">Reservas deportivas en línea y atención presencial.</p>
+      {/* Footer */}
+      <footer id="contacto" className="bg-black text-neutral-300 py-12 border-t border-neutral-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid sm:grid-cols-3 gap-8 text-sm items-center">
+          <div className="flex items-center gap-3">
+            <JuventusLogo variant="light" className="w-10 h-10 shrink-0" />
+            <div>
+              <h3 className="font-extrabold text-white text-sm">{BRAND_NAME}</h3>
+              <p className="text-xs text-neutral-400">Reservas en línea y atención presencial.</p>
+            </div>
           </div>
-          <div className="space-y-2">
-            <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-emerald-400" /> {court?.direccion}</p>
-            <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-emerald-400" /> {court?.telefonoContacto}</p>
-            {court?.emailContacto && (
-              <p className="flex items-center gap-2"><Mail className="w-4 h-4 text-emerald-400" /> {court.emailContacto}</p>
+          <div className="space-y-1.5 text-xs">
+            <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-white" /> {activeCourt?.direccion}</p>
+            <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-white" /> {activeCourt?.telefonoContacto}</p>
+            {activeCourt?.emailContacto && (
+              <p className="flex items-center gap-2"><Mail className="w-4 h-4 text-white" /> {activeCourt.emailContacto}</p>
             )}
           </div>
           <div className="sm:text-right">
             <Link
               to={reserveTarget}
-              className="inline-block px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+              className="inline-block px-5 py-2.5 rounded-xl bg-white text-black hover:bg-neutral-200 font-bold text-sm transition"
             >
               Reservar cancha
             </Link>

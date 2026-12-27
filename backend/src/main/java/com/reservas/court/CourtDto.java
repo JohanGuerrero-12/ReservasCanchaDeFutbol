@@ -10,8 +10,24 @@ public final class CourtDto {
 
     private CourtDto() {}
 
+    public record CreateCourtRequest(
+        @NotBlank @Size(max = 120) String nombre,
+        @NotBlank @Size(max = 30) String modalidad,
+        String descripcion,
+        @NotBlank @Size(max = 80) String tipoSuperficie,
+        @Min(2) @Max(30) int capacidadJugadores,
+        @NotNull @DecimalMin("0.00") BigDecimal precioBaseHora,
+        @NotBlank @Pattern(regexp = "ACTIVA|INACTIVA|MANTENIMIENTO") String estado,
+        @NotBlank @Size(max = 255) String direccion,
+        @NotBlank @Size(max = 30) String telefonoContacto,
+        @Email String emailContacto,
+        String imagenUrl,
+        String caracteristicasJson
+    ) {}
+
     public record UpdateCourtRequest(
         @NotBlank @Size(max = 120) String nombre,
+        @NotBlank @Size(max = 30) String modalidad,
         String descripcion,
         @NotBlank @Size(max = 80) String tipoSuperficie,
         @Min(2) @Max(30) int capacidadJugadores,

@@ -218,6 +218,7 @@ public class BookingService {
         return booking;
     }
 
+    @Transactional(readOnly = true)
     public List<BookingDto.BookingResponse> listMyBookings(Long clientId) {
         return bookingRepository.findByClienteIdOrderByFechaDescHoraInicioDesc(clientId)
             .stream()
@@ -225,8 +226,9 @@ public class BookingService {
             .toList();
     }
 
+    @Transactional(readOnly = true)
     public BookingDto.BookingResponse getBooking(Long bookingId, Long requesterId, boolean isAdmin) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findDetailedById(bookingId)
             .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada."));
         if (!isAdmin && !booking.getCliente().getId().equals(requesterId)) {
             throw new UnauthorizedException("No tienes acceso a esta reserva.");
@@ -234,6 +236,7 @@ public class BookingService {
         return toDto(booking);
     }
 
+    @Transactional(readOnly = true)
     public List<BookingDto.BookingResponse> searchAdmin(
         LocalDate fechaDesde,
         LocalDate fechaHasta,
@@ -325,11 +328,13 @@ public class BookingService {
     }
 
     public BookingDto.BookingResponse toDto(Booking b) {
+        int duracionMin = (int) java.time.Duration.between(b.getHoraInicio(), b.getHoraFin()).toMinutes();
         return new BookingDto.BookingResponse(
             b.getId(),
             b.getCodigoReserva(),
             b.getCancha().getId(),
             b.getCancha().getNombre(),
+            b.getCancha().getModalidad(),
             b.getCliente().getId(),
             b.getCliente().getNombreCompleto(),
             b.getCliente().getEmail(),
@@ -337,6 +342,7 @@ public class BookingService {
             b.getFecha(),
             b.getHoraInicio(),
             b.getHoraFin(),
+            duracionMin,
             b.getPrecioAplicado(),
             b.getEstado(),
             b.getEstadoPago(),

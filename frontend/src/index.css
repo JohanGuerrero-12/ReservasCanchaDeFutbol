@@ -1,1 +1,15 @@
 @import "tailwindcss";
+
+:root {
+  --brand-white: #FFFFFF;
+  --brand-black: #000000;
+  --brand-charcoal: #171717;
+  --brand-gray-light: #F3F3F3;
+  --brand-gray-dark: #525252;
+}
+
+body {
+  background-color: var(--brand-gray-light);
+  color: var(--brand-charcoal);
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}

@@ -16,6 +16,7 @@ export interface UserProfile extends UserSummary {
 export interface Court {
   id: number;
   nombre: string;
+  modalidad: string;
   descripcion: string | null;
   tipoSuperficie: string;
   capacidadJugadores: number;
@@ -26,6 +27,8 @@ export interface Court {
   emailContacto: string | null;
   imagenUrl: string | null;
   caracteristicasJson: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface OperatingSchedule {
@@ -85,6 +88,7 @@ export interface Booking {
   codigoReserva: string;
   canchaId: number;
   canchaNombre: string;
+  canchaModalidad: string;
   clienteId: number;
   clienteNombre: string;
   clienteEmail: string;
@@ -92,6 +96,7 @@ export interface Booking {
   fecha: string;
   horaInicio: string;
   horaFin: string;
+  duracionMinutos: number;
   precioAplicado: number;
   estado: 'PENDIENTE_PAGO' | 'CONFIRMADA' | 'CANCELADA' | 'COMPLETADA' | 'NO_ASISTIO' | 'EXPIRADA';
   estadoPago: 'PENDIENTE' | 'PARCIAL' | 'PAGADO' | 'REEMBOLSADO';

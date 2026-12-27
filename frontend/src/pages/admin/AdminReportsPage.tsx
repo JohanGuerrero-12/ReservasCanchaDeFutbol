@@ -27,26 +27,26 @@ export function AdminReportsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-2xl font-bold text-slate-900">Reportes e historial</h1>
+        <h1 className="text-2xl font-black text-black uppercase tracking-tight">Reportes e historial</h1>
         <div className="flex items-center gap-2">
-          <input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
-          <span className="text-slate-400">a</span>
-          <input type="date" value={fechaHasta} onChange={(e) => setFechaHasta(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+          <input type="date" value={fechaDesde} onChange={(e) => setFechaDesde(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 bg-white text-sm" />
+          <span className="text-[#525252]">a</span>
+          <input type="date" value={fechaHasta} onChange={(e) => setFechaHasta(e.target.value)} className="px-3 py-2 rounded-xl border border-neutral-300 bg-white text-sm" />
         </div>
       </div>
 
       {income && (
         <div className="grid sm:grid-cols-3 gap-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <p className="text-xs font-semibold uppercase text-slate-500">Total ingresos aprobados</p>
-            <p className="text-2xl font-extrabold text-emerald-700 mt-1">{formatCOP(income.totalIngresos)}</p>
+          <div className="bg-white rounded-2xl border border-neutral-200 p-5">
+            <p className="text-xs font-bold uppercase text-[#525252]">Total ingresos aprobados</p>
+            <p className="text-2xl font-black text-black mt-1">{formatCOP(income.totalIngresos)}</p>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <p className="text-xs font-semibold uppercase text-slate-500">Pagos confirmados</p>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">{income.cantidadPagos}</p>
+          <div className="bg-white rounded-2xl border border-neutral-200 p-5">
+            <p className="text-xs font-bold uppercase text-[#525252]">Pagos confirmados</p>
+            <p className="text-2xl font-black text-black mt-1">{income.cantidadPagos}</p>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 text-sm">
-            <p className="text-xs font-semibold uppercase text-slate-500 mb-2">Por método</p>
+          <div className="bg-white rounded-2xl border border-neutral-200 p-5 text-sm">
+            <p className="text-xs font-bold uppercase text-[#525252] mb-2">Por método</p>
             {Object.entries(income.porMetodoPago).map(([k, v]) => (
               <div key={k} className="flex justify-between">
                 <span>{k}</span>
@@ -57,23 +57,25 @@ export function AdminReportsPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+      <div className="bg-white rounded-2xl border border-neutral-200 overflow-x-auto">
         <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+          <thead className="bg-[#F3F3F3] border-b border-neutral-200 text-[#171717]">
             <tr>
-              <th className="px-4 py-3 font-semibold">Fecha</th>
-              <th className="px-4 py-3 font-semibold">Código</th>
-              <th className="px-4 py-3 font-semibold">Cliente</th>
-              <th className="px-4 py-3 font-semibold">Canal</th>
-              <th className="px-4 py-3 font-semibold">Valor</th>
-              <th className="px-4 py-3 font-semibold">Estado</th>
+              <th className="px-4 py-3 font-bold">Fecha</th>
+              <th className="px-4 py-3 font-bold">Código</th>
+              <th className="px-4 py-3 font-bold">Cancha</th>
+              <th className="px-4 py-3 font-bold">Cliente</th>
+              <th className="px-4 py-3 font-bold">Canal</th>
+              <th className="px-4 py-3 font-bold">Valor</th>
+              <th className="px-4 py-3 font-bold">Estado</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-neutral-100">
             {bookings.map((b) => (
               <tr key={b.id}>
                 <td className="px-4 py-3">{b.fecha}</td>
-                <td className="px-4 py-3 font-semibold">{b.codigoReserva}</td>
+                <td className="px-4 py-3 font-bold">{b.codigoReserva}</td>
+                <td className="px-4 py-3">{b.canchaModalidad}</td>
                 <td className="px-4 py-3">{b.clienteNombre}</td>
                 <td className="px-4 py-3">{b.metodoReserva}</td>
                 <td className="px-4 py-3 font-bold">{formatCOP(b.precioAplicado)}</td>

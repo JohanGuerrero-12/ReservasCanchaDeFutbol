@@ -7,7 +7,7 @@ export function ProtectedRoute({ allowedRoles }: { allowedRoles?: UserRole[] }) 
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-emerald-800 font-medium">
+      <div className="min-h-screen flex items-center justify-center bg-[#F3F3F3] text-[#171717] font-semibold">
         Verificando sesión...
       </div>
     );

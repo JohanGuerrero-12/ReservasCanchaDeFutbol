@@ -46,6 +46,17 @@ public class CourtController {
         return ResponseEntity.ok(courtService.listTariffs(id));
     }
 
+    @PostMapping("/api/admin/canchas")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Crear nueva cancha")
+    public ResponseEntity<Court> createCourt(
+        @Valid @RequestBody CourtDto.CreateCourtRequest request,
+        @AuthenticationPrincipal AuthenticatedUser admin
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(courtService.createCourt(request, admin.getId()));
+    }
+
     @PutMapping("/api/admin/canchas/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Actualizar información, precio base o estado de la cancha")

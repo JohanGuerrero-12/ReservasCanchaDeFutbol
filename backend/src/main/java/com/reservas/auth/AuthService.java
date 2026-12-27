@@ -6,6 +6,7 @@ import com.reservas.common.config.SystemConfigService;
 import com.reservas.common.exception.BusinessException;
 import com.reservas.common.exception.ConflictException;
 import com.reservas.common.exception.UnauthorizedException;
+import com.reservas.notification.EmailService;
 import com.reservas.notification.NotificationService;
 import com.reservas.security.AuthenticatedUser;
 import com.reservas.security.JwtService;
@@ -13,6 +14,7 @@ import com.reservas.user.Role;
 import com.reservas.user.RoleRepository;
 import com.reservas.user.User;
 import com.reservas.user.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,8 @@ public class AuthService {
     private final SystemConfigService configService;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final EmailService emailService;
+    private final String frontendUrl;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AuthService(
@@ -46,7 +50,9 @@ public class AuthService {
         JwtService jwtService,
         SystemConfigService configService,
         AuditService auditService,
-        NotificationService notificationService
+        NotificationService notificationService,
+        EmailService emailService,
+        @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -56,6 +62,8 @@ public class AuthService {
         this.configService = configService;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.emailService = emailService;
+        this.frontendUrl = frontendUrl;
     }
 
     @Transactional
@@ -125,27 +133,47 @@ public class AuthService {
 
     @Transactional
     public void forgotPassword(AuthDto.ForgotPasswordRequest request) {
+        if (!emailService.isConfigured()) {
+            throw new BusinessException(
+                "El servicio de correo electrónico (SMTP) no está configurado. Contacta al administrador."
+            );
+        }
+
         userRepository.findByEmailIgnoreCase(request.email().trim()).ifPresent(user -> {
+            LocalDateTime now = TimeConstants.nowBogota().toLocalDateTime();
+            int maxResetAttempts = configService.getInt("MAX_INTENTOS_RECUPERACION", 5);
+            long recentRequests = tokenRepository.countByUsuarioIdAndCreatedAtAfter(user.getId(), now.minusHours(1));
+            if (recentRequests >= maxResetAttempts) {
+                throw new BusinessException("Has superado el límite de solicitudes de recuperación. Intenta en 1 hora.");
+            }
+
+            // Invalidar tokens anteriores no usados
+            tokenRepository.invalidateActiveTokensForUser(user.getId());
+
             byte[] raw = new byte[32];
             secureRandom.nextBytes(raw);
             String plainToken = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
             String tokenHash = sha256(plainToken);
 
-            LocalDateTime now = TimeConstants.nowBogota().toLocalDateTime();
+            int expirationMinutes = configService.getInt("RESET_TOKEN_EXPIRACION_MINUTOS", 15);
             PasswordResetToken resetToken = new PasswordResetToken();
             resetToken.setUsuario(user);
             resetToken.setTokenHash(tokenHash);
-            resetToken.setExpiraEn(now.plusMinutes(30));
+            resetToken.setExpiraEn(now.plusMinutes(expirationMinutes));
             resetToken.setUsado(false);
             resetToken.setCreatedAt(now);
             tokenRepository.save(resetToken);
+
+            String baseUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
+            String resetUrl = baseUrl + "/forgot-password?token=" + plainToken;
+            emailService.sendPasswordResetEmail(user.getEmail(), resetUrl, expirationMinutes);
 
             notificationService.register(
                 user.getId(),
                 null,
                 "RECUPERACION_PASSWORD",
                 "Recuperación de contraseña",
-                "Se generó un token temporal de recuperación válido por 30 minutos."
+                "Se envió un enlace de recuperación válido por " + expirationMinutes + " minutos."
             );
         });
     }

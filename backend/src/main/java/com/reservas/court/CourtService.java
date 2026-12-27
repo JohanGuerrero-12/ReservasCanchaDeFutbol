@@ -43,9 +43,47 @@ public class CourtService {
     }
 
     @Transactional
+    public Court createCourt(CourtDto.CreateCourtRequest req, Long adminId) {
+        LocalDateTime now = TimeConstants.nowBogota().toLocalDateTime();
+        Court court = new Court();
+        court.setNombre(req.nombre().trim());
+        court.setModalidad(req.modalidad().trim());
+        court.setDescripcion(req.descripcion());
+        court.setTipoSuperficie(req.tipoSuperficie().trim());
+        court.setCapacidadJugadores(req.capacidadJugadores());
+        court.setPrecioBaseHora(req.precioBaseHora());
+        court.setEstado(req.estado());
+        court.setDireccion(req.direccion().trim());
+        court.setTelefonoContacto(req.telefonoContacto().trim());
+        court.setEmailContacto(req.emailContacto());
+        court.setImagenUrl(req.imagenUrl());
+        court.setCaracteristicasJson(req.caracteristicasJson());
+        court.setCreatedAt(now);
+        court.setUpdatedAt(now);
+        court = courtRepository.save(court);
+
+        for (int day = 1; day <= 7; day++) {
+            OperatingSchedule s = new OperatingSchedule();
+            s.setCanchaId(court.getId());
+            s.setDiaSemana(day);
+            s.setHoraApertura(java.time.LocalTime.of(day == 7 ? 8 : 7, 0));
+            s.setHoraCierre(java.time.LocalTime.of(day == 6 ? 23 : 22, 0));
+            s.setActivo(true);
+            s.setCreatedAt(now);
+            s.setUpdatedAt(now);
+            scheduleRepository.save(s);
+        }
+
+        auditService.log(adminId, "CREAR_CANCHA", "canchas", court.getId().toString(),
+            "{\"modalidad\":\"" + court.getModalidad() + "\"}", null);
+        return court;
+    }
+
+    @Transactional
     public Court updateCourt(Long id, CourtDto.UpdateCourtRequest req, Long adminId) {
         Court court = getById(id);
         court.setNombre(req.nombre().trim());
+        court.setModalidad(req.modalidad().trim());
         court.setDescripcion(req.descripcion());
         court.setTipoSuperficie(req.tipoSuperficie().trim());
         court.setCapacidadJugadores(req.capacidadJugadores());

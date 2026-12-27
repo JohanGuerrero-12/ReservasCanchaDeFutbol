@@ -12,7 +12,22 @@ import java.util.Optional;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
 
-    List<Booking> findByClienteIdOrderByFechaDescHoraInicioDesc(Long clienteId);
+    @Query("""
+        SELECT b FROM Booking b
+        JOIN FETCH b.cliente
+        JOIN FETCH b.cancha
+        WHERE b.cliente.id = :clienteId
+        ORDER BY b.fecha DESC, b.horaInicio DESC
+        """)
+    List<Booking> findByClienteIdOrderByFechaDescHoraInicioDesc(@Param("clienteId") Long clienteId);
+
+    @Query("""
+        SELECT b FROM Booking b
+        JOIN FETCH b.cliente
+        JOIN FETCH b.cancha
+        WHERE b.id = :id
+        """)
+    Optional<Booking> findDetailedById(@Param("id") Long id);
 
     List<Booking> findByCanchaIdAndFechaOrderByHoraInicioAsc(Long canchaId, LocalDate fecha);
 

@@ -16,6 +16,9 @@ public class Court {
     @Column(nullable = false, length = 120)
     private String nombre;
 
+    @Column(nullable = false, length = 30)
+    private String modalidad = "5 vs 5";
+
     @Column(columnDefinition = "TEXT")
     private String descripcion;
 
@@ -55,6 +58,8 @@ public class Court {
     public Long getId() { return id; }
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }
+    public String getModalidad() { return modalidad; }
+    public void setModalidad(String modalidad) { this.modalidad = modalidad; }
     public String getDescripcion() { return descripcion; }
     public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
     public String getTipoSuperficie() { return tipoSuperficie; }
