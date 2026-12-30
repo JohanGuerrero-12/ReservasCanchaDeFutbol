@@ -4,7 +4,7 @@ import { ArrowRight, Calendar, CheckCircle2, Clock, Mail, MapPin, Phone, Trophy 
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { Court, DayAvailabilityResponse, OperatingSchedule, Tariff } from '../../types';
-import { DAY_NAMES, formatCOP, formatTimeShort, todayBogotaISO } from '../../utils/format';
+import { DAY_NAMES, extractErrorMessage, formatCOP, formatTimeShort, todayBogotaISO } from '../../utils/format';
 import { BRAND_NAME } from '../../utils/brand';
 import { JuventusLogo } from '../../components/JuventusLogo';
 
@@ -16,25 +16,53 @@ export function HomePage() {
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>(todayBogotaISO());
   const [availability, setAvailability] = useState<DayAvailabilityResponse | null>(null);
+  const [loadingCourts, setLoadingCourts] = useState<boolean>(true);
+  const [courtsError, setCourtsError] = useState<string>('');
+  const [loadingDetails, setLoadingDetails] = useState<boolean>(false);
+  const [detailsError, setDetailsError] = useState<string>('');
 
-  useEffect(() => {
-    void api.get<Court[]>('/canchas').then((r) => {
+  const loadCourts = async () => {
+    setLoadingCourts(true);
+    setCourtsError('');
+    try {
+      const r = await api.get<Court[]>('/canchas');
       setCourts(r.data);
       const firstActive = r.data.find((c) => c.estado === 'ACTIVA') || r.data[0];
       if (firstActive) setSelectedCourtId(firstActive.id);
-    });
+    } catch (err) {
+      setCourtsError(
+        extractErrorMessage(
+          err,
+          'No fue posible conectar con el servidor para cargar las canchas. Verifica que el backend esté activo.'
+        )
+      );
+    } finally {
+      setLoadingCourts(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadCourts();
   }, []);
 
   useEffect(() => {
-    if (!selectedCourtId) return;
+    if (!selectedCourtId || courts.length === 0) return;
+    setLoadingDetails(true);
+    setDetailsError('');
     void Promise.all([
       api.get<OperatingSchedule[]>(`/canchas/${selectedCourtId}/horarios`).then((r) => setSchedules(r.data)),
       api.get<Tariff[]>(`/canchas/${selectedCourtId}/tarifas`).then((r) => setTariffs(r.data.filter((t) => t.activo))),
       api
         .get<DayAvailabilityResponse>(`/disponibilidad?fecha=${selectedDate}&canchaId=${selectedCourtId}`)
         .then((r) => setAvailability(r.data)),
-    ]);
-  }, [selectedCourtId, selectedDate]);
+    ])
+      .catch((err) => {
+        setDetailsError(extractErrorMessage(err, 'No se pudieron cargar los horarios, tarifas o disponibilidad.'));
+      })
+      .finally(() => {
+        setLoadingDetails(false);
+      });
+  }, [selectedCourtId, selectedDate, courts.length]);
 
   const activeCourt = courts.find((c) => c.id === selectedCourtId) || courts[0] || null;
 
@@ -148,6 +176,26 @@ export function HomePage() {
           </div>
         </div>
 
+        {loadingCourts ? (
+          <div className="bg-white rounded-2xl border border-neutral-200 p-6 text-sm text-[#525252]">
+            Cargando información de canchas...
+          </div>
+        ) : courtsError ? (
+          <div className="bg-white rounded-2xl border border-rose-300 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-sm text-rose-700 font-medium">{courtsError}</p>
+            <button
+              type="button"
+              onClick={() => void loadCourts()}
+              className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold cursor-pointer shrink-0"
+            >
+              Reintentar
+            </button>
+          </div>
+        ) : courts.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-neutral-200 p-6 text-sm text-[#525252]">
+            No hay canchas registradas en el sistema.
+          </div>
+        ) : (
         <div className="grid md:grid-cols-3 gap-5">
           {courts.map((court) => {
             const selected = court.id === selectedCourtId;
@@ -186,6 +234,7 @@ export function HomePage() {
             );
           })}
         </div>
+        )}
 
         {features.length > 0 && (
           <div className="bg-white rounded-2xl border border-neutral-200 p-6">
@@ -205,12 +254,23 @@ export function HomePage() {
       </section>
 
       {/* Horarios y tarifas de la cancha seleccionada */}
-      <section id="horarios" className="pb-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-2 gap-6">
+      <section id="horarios" className="pb-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
+        {detailsError && (
+          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+            {detailsError}
+          </div>
+        )}
+        <div className="grid lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl border border-neutral-200 p-6">
           <div className="flex items-center gap-2 mb-4">
             <Clock className="w-5 h-5 text-black" />
-            <h2 className="text-lg font-extrabold uppercase">Horarios · {activeCourt?.modalidad}</h2>
+            <h2 className="text-lg font-extrabold uppercase">Horarios · {activeCourt?.modalidad || '...'}</h2>
           </div>
+          {loadingDetails ? (
+            <p className="text-sm text-[#525252]">Cargando horarios...</p>
+          ) : schedules.length === 0 ? (
+            <p className="text-sm text-[#525252]">No hay horarios configurados para esta cancha.</p>
+          ) : (
           <div className="divide-y divide-neutral-100">
             {schedules.map((s) => (
               <div key={s.id} className="py-2.5 flex items-center justify-between text-sm">
@@ -225,10 +285,16 @@ export function HomePage() {
               </div>
             ))}
           </div>
+          )}
         </div>
 
         <div className="bg-white rounded-2xl border border-neutral-200 p-6">
-          <h2 className="text-lg font-extrabold uppercase mb-4">Tarifas (COP / hora) · {activeCourt?.modalidad}</h2>
+          <h2 className="text-lg font-extrabold uppercase mb-4">Tarifas (COP / hora) · {activeCourt?.modalidad || '...'}</h2>
+          {loadingDetails ? (
+            <p className="text-sm text-[#525252]">Cargando tarifas...</p>
+          ) : !activeCourt ? (
+            <p className="text-sm text-[#525252]">Selecciona una cancha para consultar sus tarifas.</p>
+          ) : (
           <div className="space-y-3">
             {activeCourt && (
               <div className="p-4 rounded-xl bg-black text-white flex items-center justify-between">
@@ -251,6 +317,8 @@ export function HomePage() {
               </div>
             ))}
           </div>
+          )}
+        </div>
         </div>
       </section>
 
@@ -262,7 +330,7 @@ export function HomePage() {
               <Calendar className="w-6 h-6 text-black" />
               <div>
                 <h2 className="text-lg font-extrabold uppercase">
-                  Disponibilidad en tiempo real · {activeCourt?.modalidad}
+                  Disponibilidad en tiempo real · {activeCourt?.modalidad || '...'}
                 </h2>
                 <p className="text-xs text-[#525252]">Turnos de 60 minutos independientes por cancha</p>
               </div>
@@ -276,8 +344,13 @@ export function HomePage() {
             />
           </div>
 
+          {loadingDetails ? (
+            <p className="text-sm text-[#525252]">Consultando disponibilidad en tiempo real...</p>
+          ) : !availability || availability.slots.length === 0 ? (
+            <p className="text-sm text-[#525252]">No hay horarios disponibles para esta fecha o cancha.</p>
+          ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-            {availability?.slots.map((slot) => (
+            {availability.slots.map((slot) => (
               <Link
                 key={slot.horaInicio}
                 to={slot.disponible ? reserveTarget : '#disponibilidad'}
@@ -297,6 +370,7 @@ export function HomePage() {
               </Link>
             ))}
           </div>
+          )}
         </div>
       </section>
 
