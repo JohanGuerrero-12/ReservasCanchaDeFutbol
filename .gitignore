@@ -7,6 +7,8 @@ frontend/.env
 
 # Backend / Java / Maven
 backend/target/
+backend/uploads/
+uploads/
 *.jar
 *.war
 *.ear

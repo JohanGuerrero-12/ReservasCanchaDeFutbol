@@ -51,6 +51,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
           AND (:estado IS NULL OR b.estado = :estado)
           AND (:metodo IS NULL OR b.metodoReserva = :metodo)
           AND (:clienteId IS NULL OR b.cliente.id = :clienteId)
+          AND (:codigo IS NULL OR UPPER(b.codigoReserva) LIKE CONCAT('%', :codigo, '%'))
         ORDER BY b.fecha DESC, b.horaInicio DESC
         """)
     List<Booking> searchAdmin(
@@ -58,6 +59,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
         @Param("fechaHasta") LocalDate fechaHasta,
         @Param("estado") String estado,
         @Param("metodo") String metodo,
-        @Param("clienteId") Long clienteId
+        @Param("clienteId") Long clienteId,
+        @Param("codigo") String codigo
     );
 }

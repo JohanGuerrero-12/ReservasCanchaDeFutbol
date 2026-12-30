@@ -41,6 +41,13 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.listAllPayments());
     }
 
+    @GetMapping("/api/admin/pagos/reserva/{reservaId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Listar pagos asociados a una reserva")
+    public ResponseEntity<List<PaymentDto.PaymentResponse>> listByBooking(@PathVariable Long reservaId) {
+        return ResponseEntity.ok(paymentService.listByBooking(reservaId));
+    }
+
     @GetMapping("/api/pagos/mis-pagos")
     @Operation(summary = "Listar pagos del cliente autenticado")
     public ResponseEntity<List<PaymentDto.PaymentResponse>> myPayments(@AuthenticationPrincipal AuthenticatedUser user) {

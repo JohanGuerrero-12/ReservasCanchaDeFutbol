@@ -8,9 +8,11 @@ import { extractErrorMessage, formatCOP, formatTimeShort } from '../../utils/for
 export function MyBookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [filter, setFilter] = useState<string>('TODAS');
-  const [cancelingId, setCancelingId] = useState<number | null>(null);
+  const [minMinutes, setMinMinutes] = useState<number>(60);
+  const [confirmBooking, setConfirmBooking] = useState<Booking | null>(null);
   const [motivo, setMotivo] = useState('');
   const [loading, setLoading] = useState(true);
+  const [canceling, setCanceling] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -18,8 +20,14 @@ export function MyBookingsPage() {
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get<Booking[]>('/reservas/mis-reservas');
-      setBookings(data);
+      const [bookRes, cfgRes] = await Promise.all([
+        api.get<Booking[]>('/reservas/mis-reservas'),
+        api.get<{ minutosMinimosCancelacion?: number }>('/configuracion/publica'),
+      ]);
+      setBookings(bookRes.data);
+      if (cfgRes.data?.minutosMinimosCancelacion) {
+        setMinMinutes(cfgRes.data.minutosMinimosCancelacion);
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'No se pudieron cargar tus reservas.'));
     } finally {
@@ -31,21 +39,32 @@ export function MyBookingsPage() {
     void loadBookings();
   }, []);
 
-  const handleCancel = async (id: number) => {
+  const canClientCancel = (b: Booking): boolean => {
+    if (b.estado !== 'CONFIRMADA' && b.estado !== 'PENDIENTE_PAGO') return false;
+    const start = new Date(`${b.fecha}T${b.horaInicio}`);
+    const now = new Date();
+    const diffMs = start.getTime() - now.getTime();
+    return diffMs >= minMinutes * 60 * 1000;
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!confirmBooking) return;
     setError('');
     setMessage('');
-    if (motivo.trim().length < 3) {
-      setError('Ingresa un motivo de cancelación (mínimo 3 caracteres).');
-      return;
-    }
+    setCanceling(true);
     try {
-      await api.patch(`/reservas/${id}/cancelar`, { motivo });
-      setCancelingId(null);
+      await api.patch(`/reservas/${confirmBooking.id}/cancelar`, {
+        motivo: motivo.trim() || 'Cancelada por el cliente',
+      });
+      setConfirmBooking(null);
       setMotivo('');
-      setMessage('Reserva cancelada correctamente.');
+      setMessage('Reserva cancelada correctamente. El horario volvió a quedar disponible.');
       await loadBookings();
     } catch (err) {
-      setError(extractErrorMessage(err));
+      setConfirmBooking(null);
+      setError(extractErrorMessage(err, 'No fue posible cancelar la reserva.'));
+    } finally {
+      setCanceling(false);
     }
   };
 
@@ -92,9 +111,9 @@ export function MyBookingsPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((b) => {
-            const canCancel = b.estado === 'CONFIRMADA' || b.estado === 'PENDIENTE_PAGO';
+            const allowCancel = canClientCancel(b);
             return (
-              <div key={b.id} className="bg-white rounded-2xl border border-neutral-200 p-5 space-y-3">
+              <div key={b.id} className="bg-white rounded-2xl border border-neutral-200 p-5 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div className="space-y-1">
                     <p className="font-extrabold text-black">
@@ -106,48 +125,87 @@ export function MyBookingsPage() {
                     </p>
                     <p className="text-xs text-[#525252]">
                       Creada el: {b.createdAt.replace('T', ' ').slice(0, 16)}
+                      {b.valorPagado > 0 && ` · Pagado: ${formatCOP(b.valorPagado)} · Saldo: ${formatCOP(b.saldoPendiente)}`}
                     </p>
                     {b.motivoCancelacion && (
                       <p className="text-xs text-rose-600">Motivo cancelación: {b.motivoCancelacion}</p>
+                    )}
+                    {b.estado === 'CANCELADA' && b.tienePagosAsociados && (
+                      <p className="text-xs text-[#525252] font-medium">
+                        Esta reserva tiene pagos registrados asociados; su gestión corresponde al administrador.
+                      </p>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={b.estado} />
                     <StatusBadge status={b.estadoPago} />
-                    {canCancel && (
+                    {allowCancel && (
                       <button
                         type="button"
-                        onClick={() => setCancelingId(cancelingId === b.id ? null : b.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-black text-black hover:bg-black hover:text-white text-xs font-bold transition cursor-pointer"
+                        onClick={() => {
+                          setConfirmBooking(b);
+                          setMotivo('');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-black text-black hover:bg-black hover:text-white text-xs font-bold transition cursor-pointer"
                       >
                         <XCircle className="w-3.5 h-3.5" />
-                        <span>Cancelar</span>
+                        <span>Cancelar reserva</span>
                       </button>
                     )}
                   </div>
                 </div>
-
-                {cancelingId === b.id && (
-                  <div className="pt-3 border-t border-neutral-100 flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={motivo}
-                      onChange={(e) => setMotivo(e.target.value)}
-                      placeholder="Motivo de cancelación..."
-                      className="flex-1 px-3 py-2 rounded-xl border border-neutral-300 text-sm"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleCancel(b.id)}
-                      className="px-4 py-2 rounded-xl bg-black hover:bg-[#171717] text-white text-sm font-bold cursor-pointer"
-                    >
-                      Confirmar cancelación
-                    </button>
-                  </div>
-                )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Ventana de confirmación de cancelación */}
+      {confirmBooking && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-200 p-6 space-y-4 shadow-2xl">
+            <h2 className="text-lg font-black text-black">
+              ¿Estás seguro de que deseas cancelar esta reserva?
+            </h2>
+            <p className="text-sm text-[#525252]">
+              Una vez cancelada, el horario volverá a estar disponible para otros clientes.
+            </p>
+            <div className="p-3 rounded-xl bg-[#F3F3F3] text-xs space-y-0.5">
+              <p className="font-bold text-black">{confirmBooking.codigoReserva} · {confirmBooking.canchaNombre}</p>
+              <p className="text-[#525252]">
+                {confirmBooking.fecha} · {formatTimeShort(confirmBooking.horaInicio)} - {formatTimeShort(confirmBooking.horaFin)}
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#171717] mb-1">Motivo (opcional)</label>
+              <input
+                type="text"
+                maxLength={255}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Ej. Cambio de planes..."
+                className="w-full px-3 py-2 rounded-xl border border-neutral-300 text-sm"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={canceling}
+                onClick={() => setConfirmBooking(null)}
+                className="px-4 py-2 rounded-xl border border-black bg-white text-black hover:bg-[#F3F3F3] text-sm font-bold cursor-pointer"
+              >
+                Volver
+              </button>
+              <button
+                type="button"
+                disabled={canceling}
+                onClick={() => void handleConfirmCancel()}
+                className="px-4 py-2 rounded-xl bg-black hover:bg-[#171717] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+              >
+                {canceling ? 'Cancelando...' : 'Confirmar cancelación'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

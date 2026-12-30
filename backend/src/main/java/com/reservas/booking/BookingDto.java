@@ -1,9 +1,6 @@
 package com.reservas.booking;
 
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,11 +25,25 @@ public final class BookingDto {
         @NotNull LocalDate fecha,
         @NotNull LocalTime horaInicio,
         @NotBlank @Pattern(regexp = "PENDIENTE|PARCIAL|PAGADO") String estadoPagoInicial,
+        @DecimalMin("0.00") BigDecimal montoAbonoInicial,
+        @Pattern(regexp = "EFECTIVO|TRANSFERENCIA|OTRO") String metodoPagoInicial,
+        @Size(max = 120) String comprobanteReferencia,
         @Size(max = 500) String notas
-    ) {}
+    ) {
+        public CreateWalkInBookingRequest(
+            Long canchaId,
+            Long clienteId,
+            LocalDate fecha,
+            LocalTime horaInicio,
+            String estadoPagoInicial,
+            String notas
+        ) {
+            this(canchaId, clienteId, fecha, horaInicio, estadoPagoInicial, null, "EFECTIVO", null, notas);
+        }
+    }
 
     public record CancelBookingRequest(
-        @NotBlank @Size(min = 3, max = 255) String motivo
+        @Size(max = 255) String motivo
     ) {}
 
     public record AdminUpdateBookingStatusRequest(
@@ -54,6 +65,10 @@ public final class BookingDto {
         LocalTime horaFin,
         int duracionMinutos,
         BigDecimal precioAplicado,
+        BigDecimal valorPagado,
+        BigDecimal saldoPendiente,
+        String metodoPago,
+        boolean tienePagosAsociados,
         String estado,
         String estadoPago,
         String metodoReserva,

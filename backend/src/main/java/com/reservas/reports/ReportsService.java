@@ -144,6 +144,6 @@ public class ReportsService {
         String metodo,
         Long clienteId
     ) {
-        return bookingService.searchAdmin(fechaDesde, fechaHasta, estado, metodo, clienteId);
+        return bookingService.searchAdmin(fechaDesde, fechaHasta, estado, metodo, clienteId, null);
     }
 }

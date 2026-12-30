@@ -34,9 +34,10 @@ public class SystemConfigController {
     @Operation(summary = "Consultar configuración pública del establecimiento")
     public ResponseEntity<Map<String, Object>> getPublicConfig() {
         return ResponseEntity.ok(Map.of(
-            "nombreEstablecimiento", configService.getString("NOMBRE_ESTABLECIMIENTO", "Arena Sintética Fútbol 5"),
+            "nombreEstablecimiento", configService.getString("NOMBRE_ESTABLECIMIENTO", "Canchas Sinteticas Olé Niza | Futbol"),
             "retencionMinutos", configService.getInt("RETENCION_MINUTOS", 10),
-            "horasMinimasCancelacion", configService.getInt("HORAS_MINIMAS_CANCELACION", 4),
+            "horasMinimasCancelacion", configService.getInt("HORAS_MINIMAS_CANCELACION", 1),
+            "minutosMinimosCancelacion", configService.getInt("MINUTOS_MINIMOS_CANCELACION", 60),
             "duracionReservaMinutos", configService.getInt("DURACION_RESERVA_MINUTOS", 60),
             "moneda", "COP",
             "zonaHoraria", "America/Bogota"

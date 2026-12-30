@@ -71,9 +71,10 @@ public class BookingController {
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaHasta,
         @RequestParam(required = false) String estado,
         @RequestParam(required = false) String metodo,
-        @RequestParam(required = false) Long clienteId
+        @RequestParam(required = false) Long clienteId,
+        @RequestParam(required = false) String codigo
     ) {
-        return ResponseEntity.ok(bookingService.searchAdmin(fechaDesde, fechaHasta, estado, metodo, clienteId));
+        return ResponseEntity.ok(bookingService.searchAdmin(fechaDesde, fechaHasta, estado, metodo, clienteId, codigo));
     }
 
     @PostMapping("/api/admin/reservas")

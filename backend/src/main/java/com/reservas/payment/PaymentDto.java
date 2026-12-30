@@ -43,9 +43,12 @@ public final class PaymentDto {
         String tipoPago,
         String metodoPago,
         BigDecimal monto,
+        BigDecimal precioTotalReserva,
+        BigDecimal saldoPendiente,
         String moneda,
         String estado,
         String comprobanteReferencia,
+        String registradoPorNombre,
         LocalDateTime confirmadoEn,
         LocalDateTime createdAt
     ) {}

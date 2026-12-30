@@ -31,6 +31,18 @@ export interface Court {
   updatedAt?: string;
 }
 
+export interface CourtImage {
+  id: number;
+  canchaId: number;
+  nombreArchivo: string;
+  tipoMime: string;
+  tamanoBytes: number;
+  esPrincipal: boolean;
+  orden: number;
+  url: string;
+  createdAt: string;
+}
+
 export interface OperatingSchedule {
   id: number;
   canchaId: number;
@@ -98,6 +110,10 @@ export interface Booking {
   horaFin: string;
   duracionMinutos: number;
   precioAplicado: number;
+  valorPagado: number;
+  saldoPendiente: number;
+  metodoPago: string;
+  tienePagosAsociados: boolean;
   estado: 'PENDIENTE_PAGO' | 'CONFIRMADA' | 'CANCELADA' | 'COMPLETADA' | 'NO_ASISTIO' | 'EXPIRADA';
   estadoPago: 'PENDIENTE' | 'PARCIAL' | 'PAGADO' | 'REEMBOLSADO';
   metodoReserva: 'DIGITAL' | 'PRESENCIAL';
@@ -116,9 +132,12 @@ export interface Payment {
   tipoPago: 'PRESENCIAL' | 'ONLINE';
   metodoPago: string;
   monto: number;
+  precioTotalReserva: number;
+  saldoPendiente: number;
   moneda: string;
   estado: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'ANULADO' | 'REEMBOLSADO';
   comprobanteReferencia: string | null;
+  registradoPorNombre: string | null;
   confirmadoEn: string | null;
   createdAt: string;
 }

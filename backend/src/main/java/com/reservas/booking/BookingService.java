@@ -9,6 +9,8 @@ import com.reservas.common.exception.ResourceNotFoundException;
 import com.reservas.common.exception.UnauthorizedException;
 import com.reservas.court.*;
 import com.reservas.notification.NotificationService;
+import com.reservas.payment.Payment;
+import com.reservas.payment.PaymentRepository;
 import com.reservas.user.User;
 import com.reservas.user.UserRepository;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class BookingService {
@@ -37,6 +40,7 @@ public class BookingService {
     private final SystemConfigService configService;
     private final NotificationService notificationService;
     private final AuditService auditService;
+    private final PaymentRepository paymentRepository;
 
     public BookingService(
         BookingRepository bookingRepository,
@@ -48,7 +52,8 @@ public class BookingService {
         PricingService pricingService,
         SystemConfigService configService,
         NotificationService notificationService,
-        AuditService auditService
+        AuditService auditService,
+        PaymentRepository paymentRepository
     ) {
         this.bookingRepository = bookingRepository;
         this.occupiedSlotRepository = occupiedSlotRepository;
@@ -60,6 +65,7 @@ public class BookingService {
         this.configService = configService;
         this.notificationService = notificationService;
         this.auditService = auditService;
+        this.paymentRepository = paymentRepository;
     }
 
     @Transactional
@@ -116,6 +122,38 @@ public class BookingService {
             null,
             req.notas()
         );
+
+        // Si la reserva presencial inicia PAGADA o PARCIAL, persistir el pago real en la tabla pagos
+        if ("PAGADO".equals(req.estadoPagoInicial()) || "PARCIAL".equals(req.estadoPagoInicial())) {
+            BigDecimal montoPago;
+            if ("PAGADO".equals(req.estadoPagoInicial())) {
+                montoPago = saved.getPrecioAplicado();
+            } else {
+                if (req.montoAbonoInicial() == null || req.montoAbonoInicial().compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new BusinessException("Para un abono parcial debes indicar un monto mayor a 0.");
+                }
+                if (req.montoAbonoInicial().compareTo(saved.getPrecioAplicado()) >= 0) {
+                    throw new BusinessException("El abono parcial debe ser menor al valor total de la reserva.");
+                }
+                montoPago = req.montoAbonoInicial();
+            }
+
+            LocalDateTime now = TimeConstants.nowBogota().toLocalDateTime();
+            Payment payment = new Payment();
+            payment.setReserva(saved);
+            payment.setReferenciaUnica("PRES-" + saved.getCodigoReserva() + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase());
+            payment.setTipoPago("PRESENCIAL");
+            payment.setMetodoPago(req.metodoPagoInicial() != null && !req.metodoPagoInicial().isBlank() ? req.metodoPagoInicial() : "EFECTIVO");
+            payment.setMonto(montoPago);
+            payment.setMoneda("COP");
+            payment.setEstado("APROBADO");
+            payment.setComprobanteReference(req.comprobanteReferencia());
+            payment.setRegistradoPorId(adminId);
+            payment.setConfirmadoEn(now);
+            payment.setCreatedAt(now);
+            payment.setUpdatedAt(now);
+            paymentRepository.save(payment);
+        }
 
         auditService.log(adminId, "CREAR_RESERVA_PRESENCIAL", "reservas", saved.getId().toString(),
             "{\"codigo\":\"" + saved.getCodigoReserva() + "\"}", null);
@@ -242,9 +280,13 @@ public class BookingService {
         LocalDate fechaHasta,
         String estado,
         String metodo,
-        Long clienteId
+        Long clienteId,
+        String codigo
     ) {
-        return bookingRepository.searchAdmin(fechaDesde, fechaHasta, estado, metodo, clienteId)
+        String normalizedCode = (codigo != null && !codigo.trim().isEmpty())
+            ? codigo.trim().toUpperCase()
+            : null;
+        return bookingRepository.searchAdmin(fechaDesde, fechaHasta, estado, metodo, clienteId, normalizedCode)
             .stream()
             .map(this::toDto)
             .toList();
@@ -252,7 +294,7 @@ public class BookingService {
 
     @Transactional
     public BookingDto.BookingResponse cancelBooking(Long bookingId, String motivo, Long requesterId, boolean isAdmin) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findDetailedById(bookingId)
             .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada."));
 
         if (!isAdmin && !booking.getCliente().getId().equals(requesterId)) {
@@ -263,16 +305,26 @@ public class BookingService {
         }
 
         LocalDateTime now = TimeConstants.nowBogota().toLocalDateTime();
+        LocalDateTime bookingStart = LocalDateTime.of(booking.getFecha(), booking.getHoraInicio());
         if (!isAdmin) {
-            int minHours = configService.getInt("HORAS_MINIMAS_CANCELACION", 4);
-            LocalDateTime bookingStart = LocalDateTime.of(booking.getFecha(), booking.getHoraInicio());
-            if (now.plusHours(minHours).isAfter(bookingStart)) {
-                throw new BusinessException("Solo puedes cancelar con al menos " + minHours + " horas de anticipación.");
+            if (!bookingStart.isAfter(now)) {
+                throw new BusinessException("No puedes cancelar una reserva que ya comenzó o finalizó.");
+            }
+            int minMinutes = configService.getInt("MINUTOS_MINIMOS_CANCELACION", 60);
+            // Permite cancelar exactamente con minMinutes de anticipación (ej. 7:00 PM para 8:00 PM)
+            if (now.plusMinutes(minMinutes).isAfter(bookingStart)) {
+                throw new BusinessException(
+                    "Esta reserva ya no puede cancelarse. Las cancelaciones deben realizarse con al menos una hora de anticipación."
+                );
             }
         }
 
+        String finalMotivo = (motivo != null && !motivo.trim().isEmpty())
+            ? motivo.trim()
+            : "Cancelada por el usuario";
+
         booking.setEstado("CANCELADA");
-        booking.setMotivoCancelacion(motivo.trim());
+        booking.setMotivoCancelacion(finalMotivo);
         booking.setCanceladoPorId(requesterId);
         booking.setCanceladoEn(now);
         booking.setUpdatedAt(now);
@@ -280,14 +332,19 @@ public class BookingService {
 
         occupiedSlotRepository.deleteByReservaId(booking.getId());
 
+        BigDecimal paid = paymentRepository.sumApprovedByBookingId(booking.getId());
+        boolean hasPayments = paid.compareTo(BigDecimal.ZERO) > 0;
+
         auditService.log(requesterId, "CANCELAR_RESERVA", "reservas", booking.getId().toString(),
-            "{\"motivo\":\"" + motivo.replace("\"", "'") + "\"}", null);
+            "{\"motivo\":\"" + finalMotivo.replace("\"", "'") + "\",\"tienePagos\":" + hasPayments + "}", null);
         notificationService.register(
             booking.getCliente().getId(),
             booking.getId(),
             "RESERVA_CANCELADA",
             "Reserva cancelada: " + booking.getCodigoReserva(),
-            "Tu reserva fue cancelada. Motivo: " + motivo
+            hasPayments
+                ? "Tu reserva fue cancelada. Tiene pagos registrados por " + paid + " COP pendientes de gestión administrativa."
+                : "Tu reserva fue cancelada y el horario quedó disponible."
         );
         return toDto(booking);
     }
@@ -329,6 +386,18 @@ public class BookingService {
 
     public BookingDto.BookingResponse toDto(Booking b) {
         int duracionMin = (int) java.time.Duration.between(b.getHoraInicio(), b.getHoraFin()).toMinutes();
+        List<Payment> payments = paymentRepository.findByReservaIdOrderByCreatedAtDesc(b.getId());
+        BigDecimal paid = payments.stream()
+            .filter(p -> "APROBADO".equals(p.getEstado()))
+            .map(Payment::getMonto)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal pending = b.getPrecioAplicado().subtract(paid).max(BigDecimal.ZERO);
+        String metodoPago = payments.stream()
+            .filter(p -> "APROBADO".equals(p.getEstado()))
+            .map(Payment::getMetodoPago)
+            .findFirst()
+            .orElse(payments.isEmpty() ? "-" : payments.get(0).getMetodoPago());
+
         return new BookingDto.BookingResponse(
             b.getId(),
             b.getCodigoReserva(),
@@ -344,6 +413,10 @@ public class BookingService {
             b.getHoraFin(),
             duracionMin,
             b.getPrecioAplicado(),
+            paid,
+            pending,
+            metodoPago,
+            paid.compareTo(BigDecimal.ZERO) > 0,
             b.getEstado(),
             b.getEstadoPago(),
             b.getMetodoReserva(),

@@ -1,16 +1,18 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { PlusCircle } from 'lucide-react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
+import { PlusCircle, Star, Trash2, Upload } from 'lucide-react';
 import { api } from '../../services/api';
-import { Court, CourtBlock, OperatingSchedule, Tariff } from '../../types';
+import { Court, CourtBlock, CourtImage, OperatingSchedule, Tariff } from '../../types';
 import { DAY_NAMES, extractErrorMessage, formatCOP, formatTimeShort, todayBogotaISO } from '../../utils/format';
 
 export function AdminCourtPage() {
   const [courts, setCourts] = useState<Court[]>([]);
   const [selectedCourtId, setSelectedCourtId] = useState<number>(1);
   const [court, setCourt] = useState<Court | null>(null);
+  const [images, setImages] = useState<CourtImage[]>([]);
   const [schedules, setSchedules] = useState<OperatingSchedule[]>([]);
   const [tariffs, setTariffs] = useState<Tariff[]>([]);
   const [blocks, setBlocks] = useState<CourtBlock[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -41,16 +43,69 @@ export function AdminCourtPage() {
   };
 
   const loadCourtDetails = async (canchaId: number) => {
-    const [cRes, sRes, tRes, bRes] = await Promise.all([
+    const [cRes, iRes, sRes, tRes, bRes] = await Promise.all([
       api.get<Court>(`/canchas/${canchaId}`),
+      api.get<CourtImage[]>(`/canchas/${canchaId}/imagenes`),
       api.get<OperatingSchedule[]>(`/canchas/${canchaId}/horarios`),
       api.get<Tariff[]>(`/canchas/${canchaId}/tarifas`),
       api.get<CourtBlock[]>(`/admin/canchas/${canchaId}/bloqueos`),
     ]);
     setCourt(cRes.data);
+    setImages(iRes.data);
     setSchedules(sRes.data);
     setTariffs(tRes.data);
     setBlocks(bRes.data);
+  };
+
+  const handleUploadImage = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setMessage('');
+    setUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      await api.post(`/admin/canchas/${selectedCourtId}/imagenes`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setMessage('Imagen cargada correctamente.');
+      await loadCourtDetails(selectedCourtId);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'No se pudo subir la imagen.'));
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleReplaceImage = async (imageId: number, e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      await api.put(`/admin/canchas/imagenes/${imageId}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setMessage('Imagen reemplazada correctamente.');
+      await loadCourtDetails(selectedCourtId);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleSetPrincipal = async (imageId: number) => {
+    await api.patch(`/admin/canchas/${selectedCourtId}/imagenes/${imageId}/principal`);
+    await loadCourtDetails(selectedCourtId);
+  };
+
+  const handleDeleteImage = async (imageId: number) => {
+    await api.delete(`/admin/canchas/imagenes/${imageId}`);
+    await loadCourtDetails(selectedCourtId);
   };
 
   useEffect(() => {
@@ -321,6 +376,78 @@ export function AdminCourtPage() {
           </div>
         </form>
       )}
+
+      {/* Galería de imágenes de la cancha */}
+      <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold uppercase">Imágenes de la cancha ({court?.modalidad})</h2>
+            <p className="text-xs text-[#525252]">Formatos permitidos: JPEG, JPG, PNG, WebP (máximo 5 MB).</p>
+          </div>
+          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black hover:bg-[#171717] text-white text-xs font-bold cursor-pointer">
+            <Upload className="w-4 h-4" />
+            <span>{uploadingImage ? 'Subiendo...' : 'Subir fotografía'}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/jpg,image/png,image/webp"
+              disabled={uploadingImage}
+              onChange={(e) => void handleUploadImage(e)}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        {images.length === 0 ? (
+          <p className="text-sm text-[#525252]">No hay fotografías cargadas para esta cancha.</p>
+        ) : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {images.map((img) => (
+              <div key={img.id} className="rounded-xl border border-neutral-200 overflow-hidden bg-[#F3F3F3]">
+                <div className="aspect-video bg-black relative">
+                  <img src={img.url} alt={img.nombreArchivo} className="w-full h-full object-cover" />
+                  {img.esPrincipal && (
+                    <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-black text-white text-[10px] font-bold uppercase">
+                      Principal
+                    </span>
+                  )}
+                </div>
+                <div className="p-3 space-y-2">
+                  <p className="text-xs font-semibold truncate">{img.nombreArchivo}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!img.esPrincipal && (
+                      <button
+                        type="button"
+                        onClick={() => void handleSetPrincipal(img.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        <Star className="w-3 h-3" />
+                        <span>Principal</span>
+                      </button>
+                    )}
+                    <label className="px-2.5 py-1 rounded-lg border border-neutral-300 bg-white text-[11px] font-bold cursor-pointer">
+                      Reemplazar
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/jpg,image/png,image/webp"
+                        onChange={(e) => void handleReplaceImage(img.id, e)}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteImage(img.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-300 text-rose-700 bg-white text-[11px] font-bold cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Eliminar</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Horarios de operación */}
       <div className="bg-white rounded-2xl border border-neutral-200 p-6 space-y-3">

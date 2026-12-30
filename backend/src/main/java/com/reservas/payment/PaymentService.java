@@ -11,6 +11,8 @@ import com.reservas.common.exception.ConflictException;
 import com.reservas.common.exception.ResourceNotFoundException;
 import com.reservas.common.exception.UnauthorizedException;
 import com.reservas.notification.NotificationService;
+import com.reservas.user.User;
+import com.reservas.user.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +31,7 @@ public class PaymentService {
     private final WompiSignatureService signatureService;
     private final NotificationService notificationService;
     private final AuditService auditService;
+    private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
 
     private final String wompiEnvironment;
@@ -42,6 +45,7 @@ public class PaymentService {
         WompiSignatureService signatureService,
         NotificationService notificationService,
         AuditService auditService,
+        UserRepository userRepository,
         ObjectMapper objectMapper,
         @Value("${app.wompi.environment:sandbox}") String wompiEnvironment,
         @Value("${app.wompi.public-key:}") String wompiPublicKey,
@@ -53,6 +57,7 @@ public class PaymentService {
         this.signatureService = signatureService;
         this.notificationService = notificationService;
         this.auditService = auditService;
+        this.userRepository = userRepository;
         this.objectMapper = objectMapper;
         this.wompiEnvironment = wompiEnvironment;
         this.wompiPublicKey = wompiPublicKey;
@@ -261,14 +266,22 @@ public class PaymentService {
         }
     }
 
+    @Transactional(readOnly = true)
     public List<PaymentDto.PaymentResponse> listMyPayments(Long clientId) {
         return paymentRepository.findByClientId(clientId).stream().map(this::toDto).toList();
     }
 
+    @Transactional(readOnly = true)
     public List<PaymentDto.PaymentResponse> listAllPayments() {
         return paymentRepository.findAllWithBooking().stream().map(this::toDto).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<PaymentDto.PaymentResponse> listByBooking(Long reservaId) {
+        return paymentRepository.findByReservaIdOrderByCreatedAtDesc(reservaId).stream().map(this::toDto).toList();
+    }
+
+    @Transactional(readOnly = true)
     public PaymentDto.BookingBalanceResponse getBalance(Long bookingId, Long requesterId, boolean isAdmin) {
         Booking booking = bookingRepository.findById(bookingId)
             .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada."));
@@ -287,18 +300,28 @@ public class PaymentService {
     }
 
     private PaymentDto.PaymentResponse toDto(Payment p) {
+        Booking booking = p.getReserva();
+        BigDecimal totalPaid = paymentRepository.sumApprovedByBookingId(booking.getId());
+        BigDecimal pending = booking.getPrecioAplicado().subtract(totalPaid).max(BigDecimal.ZERO);
+        String adminName = p.getRegistradoPorId() != null
+            ? userRepository.findById(p.getRegistradoPorId()).map(User::getNombreCompleto).orElse("Administrador")
+            : "Pasarela en línea";
+
         return new PaymentDto.PaymentResponse(
             p.getId(),
-            p.getReserva().getId(),
-            p.getReserva().getCodigoReserva(),
-            p.getReserva().getCliente().getNombreCompleto(),
+            booking.getId(),
+            booking.getCodigoReserva(),
+            booking.getCliente().getNombreCompleto(),
             p.getReferenciaUnica(),
             p.getTipoPago(),
             p.getMetodoPago(),
             p.getMonto(),
+            booking.getPrecioAplicado(),
+            pending,
             p.getMoneda(),
             p.getEstado(),
             p.getComprobanteReference(),
+            adminName,
             p.getConfirmadoEn(),
             p.getCreatedAt()
         );
